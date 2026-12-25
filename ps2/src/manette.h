@@ -1,0 +1,15 @@
+// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+#pragma once
+#include <libpad.h>
+#include <tamtypes.h>
+
+typedef struct {
+    int branchee;
+    u16 boutons;       // held down (PAD_* masks)
+    u16 appuis;        // pressed since the last read
+    float gx, gy, dx, dy;  // left and right sticks, -1..1
+} Manette;
+
+void manette_init(void);
+void manette_lire(Manette *m);
+int manette_repete(const Manette *m, int *tenue, int moins, int plus);  // -1, 0, 1; repeats while held down

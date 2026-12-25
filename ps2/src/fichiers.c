@@ -1,0 +1,253 @@
+// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+#include "fichiers.h"
+#include "affichage.h"
+#include "formats.h"
+#include "nom.h"
+#include "secours.h"
+#include <ctype.h>
+#include <fcntl.h>
+#include <iopheap.h>
+#include <kernel.h>
+#include <loadfile.h>
+#include <malloc.h>
+#include <sbv_patches.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define MORCEAU (64 * 2048)
+
+static enum { HOTE, DISQUE, CLE } lieu;
+static char base[160];  // USB stick: "mass0:/PORTAGE/"
+static PaquetFichier *paquets[N_PAQUETS];
+void (*fichiers_pendant)(void);
+
+static int presents(void)
+{
+    char chemin[CHEMIN_MAX];
+    fichier_chemin(chemin, "commun.pak");
+    int f = open(chemin, O_RDONLY);
+    if (f < 0)
+        return 0;
+    close(f);
+    return 1;
+}
+
+static void patienter(int ms)
+{
+    for (u32 t = cycles(); cycles() - t < (u32)ms * 294912;)
+        ;
+}
+
+// USB stick drivers (FAT32, exFAT). The device is then called mass0:
+static int pilotes_usb(void)
+{
+#define PILOTE(nom) {extern unsigned char nom##_irx[]; extern unsigned int size_##nom##_irx; int r; \
+                     if (SifExecModuleBuffer(nom##_irx, size_##nom##_irx, 0, NULL, &r) < 0) return 0;}
+    SifInitIopHeap();
+    SifLoadFileInit();
+    sbv_patch_enable_lmb();
+    PILOTE(bdm) PILOTE(bdmfs_fatfs) PILOTE(usbd) PILOTE(usbmass_bd)
+    return 1;
+}
+
+int fichiers_init(const char *programme)
+{
+    if (!strncmp(programme, "host", 4))
+        return presents();
+    if (!strncmp(programme, "cdrom", 5)) {
+        lieu = DISQUE;
+        for (int i = 0; i < 100; i++, patienter(100))  // the drive restarts after the IOP reset
+            if (presents())
+                return 1;
+        return 0;
+    }
+    lieu = CLE;
+    secours_note("USB drivers");
+    if (!pilotes_usb()) {
+        secours_note("USB drivers: failed");
+        return 0;
+    }
+    secours_note("looking for the USB stick (%s)", programme);
+    char dossier[128] = "";  // the program's own, without the device
+    const char *d = strchr(programme, ':');
+    d = d ? d + 1 : programme;
+    d += strspn(d, "/");
+    if (strrchr(d, '/') && strrchr(d, '/') - d < (int)sizeof dossier - 1)
+        sprintf(dossier, "%.*s", (int)(strrchr(d, '/') + 1 - d), d);
+    const char *essais[] = {dossier, NOM "/", ""};
+    for (int i = 0; i < 150; i++, patienter(100))
+        for (int k = 0; k < 4 * 3; k++) {
+            sprintf(base, "mass%d:/%s", k / 3, essais[k % 3]);
+            if (presents())
+                return 1;
+        }
+    lieu = DISQUE;  // a launcher that does not say where it starts from
+    return presents();
+}
+
+void fichier_chemin(char *dest, const char *nom)
+{
+    if (lieu == HOTE) {
+        sprintf(dest, "host:%s", nom);
+        return;
+    }
+    // the disc drive only sees about forty files per folder (same rules in outils/disque.py)
+    const char *dossier = !strncmp(nom, "att", 3) ? nom[3] < '3' ? "ATT0" : "ATT1" : !strncmp(nom, "bgm", 3) ? nom[3] < '4' ? "BGM" : "BGM1" :
+                          !strncmp(nom, "cost", 4) ? nom[4] < '3' ? "COST0" : "COST1" : !strncmp(nom, "ch", 2) && nom[4] == '.' ? "CH" :
+                          !strncmp(nom, "obj", 3) ? nom[3] > '0' || nom[4] > '7' ? "OBJ2" : nom[4] > '3' ? "OBJ1" : "OBJ0" :
+                          !strncmp(nom, "gal", 3) && nom[6] == '.' ? nom[3] > '0' ? nom[4] > '1' ? "GAL3" : "GAL2" : nom[4] > '7' ? "GAL2" : nom[4] > '3' ? "GAL1" : "GAL0" :
+                          !strncmp(nom, "acte", 4) || !strncmp(nom, "piece", 5) ? "ROOM" :
+                          !strncmp(nom, "per", 3) ? "PERSO" : !strncmp(nom, "dec", 3) || !strncmp(nom, "danses", 6) ? "EDIT" :
+                          !strncmp(nom, "c1_", 3) ? "C1" : !strncmp(nom, "c2_", 3) ? "C2" : "";
+    char *d = dest + sprintf(dest, "%s%s%s", lieu == DISQUE ? "cdrom0:\\" : base, dossier, !*dossier ? "" : lieu == DISQUE ? "\\" : "/");
+    for (; *nom; nom++)
+        *d++ = toupper((unsigned char)*nom);
+    strcpy(d, lieu == DISQUE ? ";1" : "");
+}
+
+static void *lire(const char *nom, u32 *taille, void (*pendant)(void))
+{
+    char chemin[CHEMIN_MAX];
+    fichier_chemin(chemin, nom);
+    u32 depart = cycles();
+    secours_note("reading %s", chemin);
+    int f = open(chemin, O_RDONLY);
+    if (f < 0) {
+        printf("ERROR: %s not found\n", chemin);
+        return NULL;
+    }
+    int n = lseek(f, 0, SEEK_END);
+    lseek(f, 0, SEEK_SET);
+    u8 *d = memalign(64, (n + 63) & ~63);
+    if (!d) {
+        printf("ERROR: %s, out of memory for %d bytes\n", chemin, n);
+        close(f);
+        return NULL;
+    }
+    int lu = 0;
+    while (lu < n) {
+        int k = read(f, d + lu, n - lu < MORCEAU ? n - lu : MORCEAU);
+        if (k <= 0)
+            break;
+        lu += k;
+        if (pendant && n > MORCEAU)
+            pendant();
+    }
+    close(f);
+    if (lu != n) {
+        printf("ERROR: %s: %d bytes read out of %d\n", chemin, lu, n);
+        free(d);
+        return NULL;
+    }
+    u32 ms = (cycles() - depart) / 294912;
+    if (n > MORCEAU)
+        printf("PORTAGE: %s, %d KB in %u ms\n", nom, n / 1024, (unsigned)ms);
+    if (taille)
+        *taille = n;
+    return d;
+}
+
+void paquet_liberer(int place)
+{
+    free(paquets[place]);
+    paquets[place] = NULL;
+}
+
+void paquet_poser(int place, void *f)
+{
+    paquet_liberer(place);
+    if (f && memcmp(f, "PAK1", 4)) {
+        free(f);
+        f = NULL;
+    }
+    paquets[place] = f;
+}
+
+int paquet_charger(int place, const char *nom)
+{
+    paquet_liberer(place);
+    paquet_poser(place, lire(nom, NULL, fichiers_pendant));
+    return paquets[place] != NULL;
+}
+
+void *fichier_present(const char *nom, u32 *taille)
+{
+    for (int i = 0; i < N_PAQUETS; i++) {
+        const PaquetEntree *e = (const PaquetEntree *)(paquets[i] + 1);
+        for (u32 k = 0; paquets[i] && k < paquets[i]->n; k++)
+            if (!strcmp(e[k].nom, nom)) {
+                if (taille)
+                    *taille = e[k].taille;
+                return DANS(paquets[i], e[k].adresse, void);
+            }
+    }
+    return NULL;
+}
+
+void *fichier_charger(const char *nom, u32 *taille)
+{
+    void *f = fichier_present(nom, taille);
+    return f ? f : lire(nom, taille, fichiers_pendant);
+}
+
+void fichier_liberer(void *f)
+{
+    for (int i = 0; i < N_PAQUETS; i++)
+        if (paquets[i] && (u8 *)f >= (u8 *)paquets[i] && (u8 *)f < (u8 *)paquets[i] + paquets[i]->taille)
+            return;
+    free(f);
+}
+
+int fil_lancer(void (*f)(void *), int priorite)
+{
+    ee_thread_t t = {0};
+    t.func = f;
+    t.stack_size = 16384;
+    t.stack = memalign(16, t.stack_size);
+    t.gp_reg = &_gp;
+    t.initial_priority = priorite;
+    int fil = CreateThread(&t);
+    StartThread(fil, NULL);
+    return fil;
+}
+
+// ---- background reading ----
+static int s_demande = -1;
+static char demande[20];
+static void *volatile recu;
+static volatile int attendu;
+
+static void fil_fichiers(void *a)
+{
+    (void)a;
+    for (;;) {
+        WaitSema(s_demande);
+        recu = lire(demande, NULL, NULL);
+        attendu = 0;
+    }
+}
+
+void fichier_demander(const char *nom)
+{
+    if (s_demande < 0) {
+        ee_sema_t s = {0};
+        s.max_count = 1;
+        s_demande = CreateSema(&s);
+        fil_lancer(fil_fichiers, 55);
+    }
+    strcpy(demande, nom);
+    recu = NULL;
+    attendu = 1;
+    SignalSema(s_demande);
+}
+
+int fichier_attendu(void) { return attendu; }
+
+void *fichier_recu(void)
+{
+    void *f = recu;
+    recu = NULL;
+    return f;
+}

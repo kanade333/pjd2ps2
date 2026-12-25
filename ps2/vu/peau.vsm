@@ -1,0 +1,93 @@
+; pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+; VU1: skinned triangles (2 matrices per vertex), texture x vertex color.
+; Written for this game from the draw/vu1 example of the PS2SDK (draw_3D.vsm), modified:
+; (c) 2020 h4570 Sandro Sobczyński <sandro.sobczynski@gmail.com>, Licenced under Academic Free License version 2.0 (licenses/AFL-2.0.txt)
+;
+; Memory, in 16-byte slots:
+;   0      screen scale  (x, y, z, -)
+;   1      screen offset (x, y, z, -)
+;   2      back face mask: 0 = draw everything, 0x20 = discard them (integer, x field)
+;   8..39  the 8 matrices of the batch (rows, vectors on the left)
+;   40..   double buffer: BASE 40, OFFSET 492
+; Input buffer: GIF tag, then per vertex
+;   position xyz + weight of matrix A | u v (4.12 fixed point), addresses of matrices A and B | color
+; The output (tag, then ST RGBAQ XYZ2 per vertex) has a fixed position, 246 slots further (81 vertices at most): the VIF
+; fills the next input while the GS is still reading the output of the previous batch, they must never touch.
+
+        .vu
+        .align 4
+        .global peau_debut
+        .global peau_fin
+peau_debut:
+        NOP                             xtop    VI02
+        NOP                             lq      VF01, 0(VI00)
+        NOP                             lq      VF02, 1(VI00)
+        NOP                             ilw.x   VI09, 2(VI00)
+        NOP                             ilw.x   VI06, 0(VI02)           ; number of vertices | EOP
+        NOP                             iaddiu  VI10, VI00, 0x7fff
+        NOP                             lq      VF03, 0(VI02)
+        NOP                             iaddiu  VI11, VI00, 0x20
+        NOP                             iand    VI06, VI06, VI10
+        NOP                             iaddiu  VI03, VI02, 1           ; read
+        NOP                             iadd    VI05, VI06, VI06
+        NOP                             iadd    VI05, VI05, VI06
+        NOP                             iadd    VI05, VI05, VI03        ; end of the input
+        NOP                             iaddiu  VI12, VI02, 246         ; start of the output
+        NOP                             sq      VF03, 0(VI12)
+        NOP                             iaddiu  VI04, VI12, 1           ; write
+peau_sommet:
+        NOP                             ilw.z   VI07, 1(VI03)
+        NOP                             ilw.w   VI08, 1(VI03)
+        NOP                             lq      VF04, 0(VI03)
+        NOP                             lq      VF05, 1(VI03)
+        NOP                             lq      VF06, 2(VI03)
+        NOP                             lq      VF10, 0(VI07)
+        NOP                             lq      VF11, 1(VI07)
+        NOP                             lq      VF12, 2(VI07)
+        NOP                             lq      VF13, 3(VI07)
+        mulax   ACC, VF10, VF04x        lq      VF14, 0(VI08)
+        madday  ACC, VF11, VF04y        lq      VF15, 1(VI08)
+        maddaz  ACC, VF12, VF04z        lq      VF16, 2(VI08)
+        maddw   VF20, VF13, VF00w       lq      VF17, 3(VI08)           ; position through matrix A
+        mulax   ACC, VF14, VF04x        NOP
+        madday  ACC, VF15, VF04y        NOP
+        maddaz  ACC, VF16, VF04z        NOP
+        maddw   VF21, VF17, VF00w       NOP                             ; position through matrix B
+        mulaw   ACC, VF20, VF04w        NOP
+        itof12.xy VF05, VF05            NOP
+        maddaw  ACC, VF21, VF00w        NOP
+        msubw   VF22, VF21, VF04w       NOP                             ; A p + B (1 - p)
+        NOP                             mr32.z  VF05, VF00              ; third component = 1, becomes Q
+        clipw.xyz VF22xyz, VF22w        div     Q, VF00w, VF22w
+        NOP                             NOP
+        NOP                             NOP
+        NOP                             NOP
+        NOP                             fcand   VI01, 0x3FFFF           ; one of the last 3 vertices out of view?
+        NOP                             waitq
+        mulq.xyz VF22, VF22, Q          NOP
+        mulq.xyz VF05, VF05, Q          NOP
+        mulaw.xyz ACC, VF02, VF00w      NOP
+        madd.xyz VF22, VF22, VF01       NOP                             ; position on screen
+        sub.xyz VF26, VF25, VF24        NOP
+        sub.xyz VF27, VF22, VF24        NOP
+        ftoi4.xyz VF23, VF22            NOP
+        opmula.xyz ACC, VF27, VF26      NOP
+        opmsub.xyz VF28, VF26, VF27     move.xyz VF24, VF25
+        NOP                             move.xyz VF25, VF22
+        NOP                             sq      VF05, 0(VI04)
+        NOP                             sq      VF06, 1(VI04)
+        NOP                             fmand   VI10, VI11              ; sign of the triangle's area
+        NOP                             sq.xyz  VF23, 2(VI04)
+        NOP                             iand    VI10, VI10, VI09
+        NOP                             ior     VI01, VI01, VI10
+        NOP                             iaddiu  VI01, VI01, 0x7fff      ; bit 15 = do not draw
+        NOP                             iaddiu  VI03, VI03, 3
+        NOP                             iaddiu  VI04, VI04, 3
+        NOP                             isw.w   VI01, -1(VI04)
+        NOP                             ibne    VI03, VI05, peau_sommet
+        NOP                             NOP
+        NOP                             xgkick  VI12
+        NOP[E]                          NOP
+        NOP                             NOP
+        .align 4
+peau_fin:

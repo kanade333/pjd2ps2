@@ -1,0 +1,19 @@
+pjd2ps2
+Copyright (C) 2026 the pjd2ps2 authors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License (GPL-3.0.txt) as
+published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+This license covers our code only. It gives no rights to the game, nor to the disc the tool makes.
+
+Additional permission under GNU GPL version 3 section 7
+
+If you modify this Program, or any covered work, by linking or combining it with PS2SDK, with the libraries and IOP modules supplied with
+its toolchain (or a modified version of any of them), containing parts covered by the terms of the Academic Free License version 2.0, of
+the GNU Library General Public License version 2 or of another free software license, the licensors of this Program grant you additional
+permission to convey the resulting work. Corresponding Source for a non-source form of such a combination shall include the source code
+for the parts of those libraries and modules used as well as that of the covered work.
+
+You may also convey this Program in one file with a Python interpreter, complete or reduced, and with the Microsoft runtime files that this
+interpreter needs. Corresponding Source for that file does not include the source code of the Microsoft runtime files.

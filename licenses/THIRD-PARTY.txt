@@ -1,0 +1,73 @@
+THIRD-PARTY SOFTWARE
+
+This tool and its PS2 program also contain software made by other people. Thanks to them.
+Every license named here is in this folder, in full. Nothing forbids you to modify or replace this
+software, or to study the tool in order to do so. Its authors give no warranty and do not endorse this
+project. The sources of FFmpeg and PS2SDK are offered in the same place as the tool.
+
+
+1. IN THE WINDOWS TOOL
+
+FFmpeg 9.1 (ffmpeg.exe): reads the game's intro video and music.
+    This software uses libraries from the FFmpeg project under the LGPLv2.1 or later (LGPL-2.1.txt).
+    We do not own FFmpeg. FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+    Exact sources, unmodified: ffmpeg-9.1.tar.xz, in the same place as the tool and at
+    https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz (SHA-256 at the end of this file).
+    Built with fabrique/ffmpeg/compiler.sh from our sources; options at the end of this file.
+    No GPL option, no "nonfree" option, no external library.
+    To use another ffmpeg.exe: put its path in the FABRIQUE_FFMPEG environment variable before starting
+    the tool, or rebuild the tool with fabrique/compiler.py.
+    Some files carry their own notice (FFmpeg-notices.txt), including this one:
+    this software is based in part on the work of the Independent JPEG Group.
+    Also contains mingw-w64 14 (MinGW-w64.txt), winpthreads (winpthreads.txt) and libgcc 16.2
+    (GPL-3.0.txt, with the exception GCC-exception-3.1.txt, which allows this use).
+
+Python 3.14.6 (python folder): runs our scripts.
+    Copyright © 2001 Python Software Foundation; All Rights Reserved. PSF License (Python.txt).
+    Sources: https://www.python.org/downloads/release/python-3146/
+    Change: only the modules we need are kept, precompiled (.pyc). The .exe, .dll and .pyd files are the
+    unmodified ones from python.org, including Microsoft's vcruntime140.dll (conditions in Python.txt).
+    Contains zlib-ng 2.2.4 (zlib-ng.txt), HACL* (HACL.txt), Unicode 16 data (Unicode.txt), and
+    mimalloc, Mersenne Twister, SipHash, dtoa and others (Python-components.txt).
+
+
+2. IN THE PS2 PROGRAM (portage.elf in the tool, copied onto the disc it makes)
+
+PS2SDK 2.0.0: console libraries, and the bdm, bdmfs_fatfs, usbd and usbmass_bd modules.
+    © ps2dev and its authors, among them Gustavo Scotti, Marcus R. Brown, Nicholas Van Veen, Naomi
+    Peori, Eugene Plotnikov and Marek Olejnik. Academic Free License 2.0 (AFL-2.0.txt).
+    It asks for the assent of those who receive these parts: by taking the tool, you accept it.
+    Our matrix code, our microprograms and our upload of video images started from theirs (© 2005 Naomi
+    Peori, © 2020 h4570 Sandro Sobczyński, © 2006-2007 Eugene Plotnikov).
+    Sources: in the same place as the tool and at https://github.com/ps2dev/ps2sdk/tree/v2.0.0
+
+audsrv (sound): comes with PS2SDK under another license, the GNU Library GPL version 2 (LGPL-2.0.txt).
+    Copyright 2005, ps2dev. Its sources are inside those of PS2SDK (ee/rpc/audsrv, iop/sound/audsrv).
+    To use another version: build it with PS2SDK, then rebuild portage.elf from our sources (make -C ps2).
+
+FatFs R0.16 (USB sticks): © 2025 ChaN (FatFs.txt).
+    Sources: https://github.com/fjtrujy/FatFs/tree/iop-r0.16
+
+newlib 4.6.0 (C library): Red Hat, University of California, David M. Gay, Sun Microsystems and others
+    (newlib.txt). Sources: https://github.com/ps2dev/newlib/tree/ee-v4.6.0
+
+libgcc 15.2.0: © Free Software Foundation, GPL 3 with the exception that allows this use (GPL-3.0.txt
+    and GCC-exception-3.1.txt). Sources: https://github.com/ps2dev/gcc/tree/ee-v15.2.0
+
+
+FFMPEG BUILD
+
+ffmpeg-9.1.tar.xz, 12,557,532 bytes
+SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+GCC 16.2.0, mingw-w64 14.0.0 (MSYS2, MINGW64)
+
+configure --arch=x86_64 --target-os=mingw64 --disable-everything --disable-autodetect
+    --disable-network --disable-doc --disable-debug --disable-x86asm --disable-ffplay
+    --disable-ffprobe --disable-avdevice --enable-static --disable-shared --enable-small
+    --disable-pthreads --enable-w32threads --extra-ldflags=-static --enable-protocol=file
+    --enable-protocol=pipe --enable-protocol=fd --enable-demuxer=mpegps --enable-demuxer=h264
+    --enable-demuxer=wav --enable-demuxer=adx --enable-parser=h264 --enable-parser=adx
+    --enable-decoder=h264 --enable-decoder=atrac3p --enable-decoder=adpcm_adx
+    --enable-encoder=mpeg2video --enable-encoder=pcm_s16le --enable-muxer=mpeg2video
+    --enable-muxer=pcm_s16le --enable-filter=aresample --enable-filter=aformat
+    --enable-filter=anull --enable-filter=null --enable-filter=format --enable-filter=scale

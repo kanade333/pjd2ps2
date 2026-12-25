@@ -1,0 +1,97 @@
+; pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+; VU1: rigid triangle strips (one matrix), vertex color x piece color.
+; Written for this game from the draw/vu1 example of the PS2SDK (draw_3D.vsm), modified:
+; (c) 2020 h4570 Sandro Sobczyński <sandro.sobczynski@gmail.com>, Licenced under Academic Free License version 2.0 (licenses/AFL-2.0.txt)
+;
+; Memory, in 16-byte slots:
+;   0      screen scale  (x, y, z, -)
+;   1      screen offset (x, y, z, -)
+;   2      piece color (r, g, b, a)
+;   3..5   texture matrix (x, y; rows, vectors on the left)
+;   5      z field, integer: flag mask, 1 = draw everything, 0x21 = discard back faces
+;   6..9   matrix (rows, vectors on the left)
+;   40..   double buffer: BASE 40, OFFSET 492
+; Input buffer: GIF tag, then per vertex
+;   position xyz, flag (1 = no triangle, 0x20 = flipped triangle) | u v (integers) | color
+; The output (tag, then ST RGBAQ XYZ2 per vertex) has a fixed position, 246 slots further (81 vertices at most): the VIF
+; fills the next input while the GS is still reading the output of the previous batch, they must never touch.
+
+        .vu
+        .align 4
+        .global decor_debut
+        .global decor_fin
+decor_debut:
+        NOP                             xtop    VI02
+        NOP                             lq      VF01, 0(VI00)
+        NOP                             lq      VF02, 1(VI00)
+        NOP                             ilw.z   VI09, 5(VI00)
+        NOP                             ilw.x   VI06, 0(VI02)           ; number of vertices | EOP
+        NOP                             iaddiu  VI10, VI00, 0x7fff
+        NOP                             lq      VF03, 0(VI02)
+        NOP                             lq      VF07, 2(VI00)
+        NOP                             lq      VF08, 3(VI00)
+        NOP                             lq      VF09, 4(VI00)
+        NOP                             lq      VF14, 5(VI00)
+        NOP                             iaddiu  VI11, VI00, 0x20
+        NOP                             iand    VI06, VI06, VI10
+        NOP                             iaddiu  VI03, VI02, 1           ; read
+        NOP                             iadd    VI05, VI06, VI06
+        NOP                             iadd    VI05, VI05, VI06
+        NOP                             iadd    VI05, VI05, VI03        ; end of the input
+        NOP                             iaddiu  VI12, VI02, 246         ; start of the output
+        NOP                             sq      VF03, 0(VI12)
+        NOP                             iaddiu  VI04, VI12, 1           ; write
+        NOP                             lq      VF10, 6(VI00)
+        NOP                             lq      VF11, 7(VI00)
+        NOP                             lq      VF12, 8(VI00)
+        NOP                             lq      VF13, 9(VI00)
+decor_sommet:
+        NOP                             lq.xyz  VF04, 0(VI03)
+        NOP                             lq.xy   VF05, 1(VI03)
+        NOP                             lq      VF06, 2(VI03)
+        NOP                             ilw.w   VI08, 0(VI03)
+        mulax   ACC, VF10, VF04x        NOP
+        madday  ACC, VF11, VF04y        NOP
+        maddaz  ACC, VF12, VF04z        NOP
+        maddw   VF22, VF13, VF00w       NOP
+        itof0.xy VF05, VF05             NOP
+        itof0   VF06, VF06              mr32.z  VF05, VF00              ; third component = 1, becomes Q
+        sub.xyz VF26, VF25, VF24        NOP
+        clipw.xyz VF22xyz, VF22w        div     Q, VF00w, VF22w
+        mulax.xy ACC, VF08, VF05x       NOP
+        mul     VF06, VF06, VF07        NOP
+        madday.xy ACC, VF09, VF05y      NOP
+        maddw.xy VF05, VF14, VF00w      fcand   VI01, 0x3FFFF           ; one of the last 3 vertices out of view?
+        NOP                             NOP
+        ftoi0   VF06, VF06              waitq
+        mulq.xyz VF22, VF22, Q          NOP
+        mulq.xyz VF05, VF05, Q          NOP
+        mulaw.xyz ACC, VF02, VF00w      NOP
+        NOP                             sq      VF06, 1(VI04)
+        madd.xyz VF22, VF22, VF01       NOP                             ; position on screen
+        NOP                             sq      VF05, 0(VI04)
+        NOP                             NOP
+        NOP                             NOP
+        sub.xyz VF27, VF22, VF24        NOP
+        ftoi4.xyz VF23, VF22            NOP
+        NOP                             NOP
+        NOP                             NOP
+        opmula.xyz ACC, VF27, VF26      NOP
+        opmsub.xyz VF28, VF26, VF27     move.xyz VF24, VF25
+        NOP                             move.xyz VF25, VF22
+        NOP                             sq.xyz  VF23, 2(VI04)
+        NOP                             iaddiu  VI03, VI03, 3
+        NOP                             fmand   VI10, VI11              ; sign of the triangle's area
+        NOP                             iadd    VI10, VI10, VI08        ; flips every other triangle
+        NOP                             iand    VI10, VI10, VI09
+        NOP                             ior     VI01, VI01, VI10
+        NOP                             iaddiu  VI01, VI01, 0x7fff      ; bit 15 = do not draw
+        NOP                             iaddiu  VI04, VI04, 3
+        NOP                             isw.w   VI01, -1(VI04)
+        NOP                             ibne    VI03, VI05, decor_sommet
+        NOP                             NOP
+        NOP                             xgkick  VI12
+        NOP[E]                          NOP
+        NOP                             NOP
+        .align 4
+decor_fin:
