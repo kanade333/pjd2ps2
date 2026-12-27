@@ -18,7 +18,7 @@
   image:0 to 136          galNNN.pln           an image of the gallery, after those of the loading screens
   intro:0, intro:1        intro.m2v intro.mus  the intro video and its sound
   generique               credits.pak          names, stages and character of the end credits
-Added songs, if there are any (the public version has none): perso:N, son:N, danses:N and decor:N.
+Added songs (the sheets of perso/; the open version has one, number 5): perso:N, son:N, danses:N and decor:N.
 
 Files that are already made are kept as long as the tools have not changed. The slowest ones are kept as soon as they exist: delete them
 to have them made again (*.mus, c1_*.dan, c2_*.dan, att*.pln, gal*.pln, intro.*).
@@ -331,8 +331,8 @@ SEULES = {"musique": faire_musique, "attente": faire_attente, "cheveux": faire_c
 def fabriquer(quoi, processus=24, suivi=None, debut=None):
     """Makes these files in SORTIE -> [(name, error)]. suivi(name, done, total): called after each finished piece; debut: function
     run in each process"""
-    dossiers = [d for d in (ICI, chemins.CHANSONS) if os.path.isdir(d)]
-    outils = max(os.path.getmtime(os.path.join(d, f)) for d in dossiers for f in os.listdir(d) if f.endswith((".py", ".txt", ".png")))
+    dossiers = [d for d in (ICI, chemins.CHANSONS, chemins.PAROLES) if os.path.isdir(d)]
+    outils = max(os.path.getmtime(os.path.join(d, f)) for d in dossiers for f in os.listdir(d) if f.endswith((".py", ".txt", ".lrc", ".png")))
     os.makedirs(SORTIE, exist_ok=True)
     if any(q.startswith("perso:") for q in quoi):       # their staging needs the duration of the dances
         faire_seul("danses.dan", outils, editeur.danses, 0)

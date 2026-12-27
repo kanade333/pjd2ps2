@@ -5,7 +5,8 @@ This program is free software: you can redistribute it and/or modify it under th
 published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope
 that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-This license covers our code only. It gives no rights to the game, nor to the disc the tool makes.
+This license covers our code only. It gives no rights to the game, nor to the disc the tool makes. The song supplied with the tool has
+its own terms: songs.txt.
 
 Additional permission under GNU GPL version 3 section 7
 

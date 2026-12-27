@@ -1,0 +1,18 @@
+SONGS SUPPLIED WITH THE TOOL
+
+"myself theme"
+Copyright (C) 2026 kanade. All rights reserved, except for what is allowed below.
+
+This covers the music (theme.mp3), its title picture (theme_titre.png) and its thumbnail (theme.png), in the perso folder of the
+sources and inside the Windows tool, and the same music in the discs the tool makes.
+
+These files are NOT under the GNU GPL. They are separate works that only come along with the program, which also works without them.
+
+Allowed, free of charge:
+- to play the song with the disc the tool makes, and to show or stream that;
+- to pass on these files, unmodified and with this notice, together with this tool or its sources, or with a modified version of them.
+
+Anything else needs the agreement of kanade first: selling the song, publishing it on its own or under another name, using it in
+another work, or changing it.
+
+The sheet of the song (theme.txt: notes and staging) is part of the program, under its license.

@@ -1,5 +1,5 @@
 # pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
-"""Names for the room and its music. The disc only gives them inside its program, which we do not read: hence numbers, next to the
+"""Names for the room and its music. The disc only gives them inside its program, where we only look for the lyrics: hence numbers, next to the
 thumbnails, and for the songs the title picture from their song data."""
 import chemins  # noqa: must come first
 import chambre

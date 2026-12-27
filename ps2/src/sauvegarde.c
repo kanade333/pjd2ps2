@@ -2,11 +2,13 @@
 #include "sauvegarde.h"
 #include "affichage.h"
 #include "fichiers.h"
+#include "manette.h"
 #include "niveau.h"
 #include "nom.h"
 #include "options.h"
 #include "progres.h"
 #include "records.h"
+#include "secours.h"
 #include <graph.h>
 #include <kernel.h>
 #include <libmc.h>
@@ -44,6 +46,7 @@ static TamponNiveau relu __attribute__((aligned(64)));
 enum { COPIE_A = 1, COPIE_B = 2, GARDE = 4, CONNU = 8 };  // copies present on the card; kept in memory; their order is known
 static u8 niveaux[NUMEROS];
 static int voulu, a_effacer, illisible;
+static int lue;                      // the reading of the start is over: no more notes about it
 static const char *dossier = "/" NOM;
 
 static const char *dedans(const char *nom)  // path of a file of the save
@@ -76,7 +79,9 @@ static u32 somme(Contenu *c)
 static int examiner(int p)
 {
     int type = 0, libre = 0, format = 0;
-    if (mcGetInfo(p, 0, &type, &libre, &format) != 0)
+    if (!lue)
+        secours_note("memory card, slot %d", p + 1);
+    if ((p && manette_adaptateur()) || mcGetInfo(p, 0, &type, &libre, &format) != 0)  // the SD card adapter is there
         return CARTE_ABSENTE;
     int r = attendre();
     nouvelle |= r != sceMcResSucceed;
@@ -433,7 +438,8 @@ static void patienter(void)
 
 int sauvegarde_init(void)
 {
-    if (SifLoadModule("rom0:MCMAN", 0, NULL) < 0 || SifLoadModule("rom0:MCSERV", 0, NULL) < 0 || mcInit(MC_TYPE_MC) < 0) {
+    secours_note("memory card modules");
+    if ((manette_partagee() ? !PILOTE(mcman) || !PILOTE(mcserv) : SifLoadModule("rom0:MCMAN", 0, NULL) < 0 || SifLoadModule("rom0:MCSERV", 0, NULL) < 0) || mcInit(MC_TYPE_MC) < 0) {
         printf("ERROR: memory card modules\n");
         return etat;
     }
@@ -443,6 +449,8 @@ int sauvegarde_init(void)
     fil = fil_lancer(fil_carte, 50);
     demander(LIRE);
     patienter();
+    lue = 1;
+    secours_note("memory card: state %d", etat);
     return etat;
 }
 

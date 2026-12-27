@@ -2,6 +2,7 @@
 #include "son.h"
 #include "affichage.h"
 #include "fichiers.h"
+#include "secours.h"
 #include <audsrv.h>
 #include <fcntl.h>
 #include <iopheap.h>
@@ -252,6 +253,7 @@ int musique_ouvrir(const char *nom, float debut)
     musique_fermer();
     en_boucle = 0;
     fichier_chemin(chemin, nom);
+    secours_note("music %s", chemin);
     fichier = open(chemin, O_RDONLY);
     if (fichier < 0 || read(fichier, tete, SECTEUR) != SECTEUR || memcmp(tete, "MUS1", 4)) {
         printf("ERROR: music %s\n", chemin);

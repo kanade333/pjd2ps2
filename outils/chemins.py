@@ -14,10 +14,11 @@ TRAVAIL = os.environ.get("FABRIQUE_TRAVAIL") or os.path.join(PROJET, "donnees")
 ISO, AFS = os.path.join(TRAVAIL, "iso"), os.path.join(TRAVAIL, "afs")
 SORTIE = os.environ.get("FABRIQUE_SORTIE") or os.path.join(TRAVAIL, "ps2")
 DONNEES, SCRIPTS, SONS = (os.path.join(AFS, x) for x in ("DivaDataList", "DivaScriptList", "DivaSoundList"))
-# the Windows tool's own, else the computer's, else the small one from fabrique/ffmpeg/compiler.sh, which only reads the game's files
+# the Windows tool's own, else the computer's, else the small one from fabrique/ffmpeg/compiler.sh, which only reads the game's files and mp3
 FFMPEG = os.environ.get("FABRIQUE_FFMPEG") or shutil.which("ffmpeg") or os.path.join(PROJET, "fabrique", "obj", "ffmpeg.exe")
 SANS_FENETRE = {"creationflags": 0x08000000} if os.name == "nt" else {}   # for subprocess: no console window flashing up
 CHANSONS = os.environ.get("FABRIQUE_CHANSONS") or os.path.join(PROJET, "perso")      # added songs
+PAROLES = os.environ.get("FABRIQUE_PAROLES") or os.path.join(PROJET, "lyrics")        # text files of the person (paroles.py)
 _d = os.path.join(PROJET, "outils")
 sys.path[:] = [_d] + [x for x in sys.path if x != _d]
 

@@ -153,6 +153,7 @@ sealed class Travail
         if (Environment.GetEnvironmentVariable("FABRIQUE_FFMPEG") == null)      // the person can supply their own (LGPL license)
             Environment.SetEnvironmentVariable("FABRIQUE_FFMPEG", a.Chemin("ffmpeg.exe"));
         Environment.SetEnvironmentVariable("FABRIQUE_CHANSONS", a.Chemin("chansons"));
+        Environment.SetEnvironmentVariable("FABRIQUE_PAROLES", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lyrics"));      // next to the exe
         foreach (string x in new[] {"FABRIQUE_SORTIE", "FABRIQUE_TRAVAIL"})
             Environment.SetEnvironmentVariable(x, null);
         p.EnableRaisingEvents = true;

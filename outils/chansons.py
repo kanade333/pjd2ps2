@@ -194,12 +194,12 @@ def couche(p):
     return 0, int(large > (19 if p["opaque"] else 110))
 
 
-def objet(k, decor, noeud):
+def objet(k, decor, noeud, fichier=None):
     """A node named after a file (ef_candle00: ef_candle.igb) expects that object"""
     m = re.fullmatch(r"((ef|obj)_\w+?)_?(\d\d)?", noeud)
     if not m:
         return None
-    f = next((x for x in (noeud + ".igb", m[1] + ".igb", m[1] + "AB"[int(m[3] or 0) // 2 % 2] + ".igb") if x in RANGS), None)
+    f = fichier or next((x for x in (noeud + ".igb", m[1] + ".igb", m[1] + "AB"[int(m[3] or 0) // 2 % 2] + ".igb") if x in RANGS), None)
     if m[1] == "obj_map":
         f = SOIR.get(decor, f)
     face = re.match("ef_(light(?!line)|pointlight)|obj_sun", noeud)     # a round glow faces the eye, a candle turns on its base
@@ -235,8 +235,9 @@ def chanson(k):
 
 
 def paroles(k):
-    """The disc only gives them in its program, which we do not open: no lyrics"""
-    return []
+    """Its lyrics, by their numbers in the script, if the person or their image gives them"""
+    import paroles      # which needs this module
+    return paroles.lignes(k)
 
 
 if __name__ == "__main__":

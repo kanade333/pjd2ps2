@@ -11,5 +11,7 @@ typedef struct {
 } Manette;
 
 void manette_init(void);
+int manette_partagee(void);       // 1: an SD card driver uses the same bus, the memory card needs the modules of the kit too
+int manette_adaptateur(void);     // 1: an MX4SIO adapter is in the second memory card slot
 void manette_lire(Manette *m);
 int manette_repete(const Manette *m, int *tenue, int moins, int plus);  // -1, 0, 1; repeats while held down

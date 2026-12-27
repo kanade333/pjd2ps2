@@ -5,6 +5,8 @@
 
 STRICT=ee, vu or lent (or ee,vu) in the environment: more faithful emulation, see below.
 CLE=image.img in the environment: USB stick plugged in (outils/cle_usb.py).
+BIOS=file in the environment: starts with this BIOS instead of the one set in the test emulator.
+CARTE=card.ps2 in the environment: this memory card in the first port, updated at the end, and none in the second.
 CLAVIER="3:Return,5-5.5:Down" in the environment: keys to press, in seconds after the program starts
 (F8: screenshot by PCSX2, in the snaps folder of the copy in use, copied to $PHOTOS).
 The files the program writes to host: arrive next to the .elf; its captures cap_*.brut (640 x 448, RGBA)
@@ -158,6 +160,17 @@ def lancer(cible, duree=20.0, arret=None, arguments="", visible=False, clavier="
     if os.environ.get("CLE"):
         stricts, n = re.subn(r"(?m)^\[USB1\]\nType = None$", lambda _: "[USB1]\nType = Msd\nMsd_ImagePathMsd = " + os.path.abspath(os.environ["CLE"]), stricts)
         assert n == 1, "USB"
+    if os.environ.get("BIOS"):
+        d, f = os.path.split(os.path.abspath(os.environ["BIOS"]))
+        for nom, v in {"Bios": d, "BIOS": f}.items():
+            stricts, n = re.subn(rf"(?m)^{nom} = .*$", lambda _: f"{nom} = {v}", stricts)
+            assert n == 1, nom
+    carte = os.environ.get("CARTE") and os.path.join(dossier, "memcards", "essai.ps2")
+    if carte:
+        shutil.copy2(os.environ["CARTE"], carte)
+        for nom, v in {"Slot1_Filename": "essai.ps2", "Slot2_Enable": "false"}.items():
+            stricts, n = re.subn(rf"(?m)^{nom} = .*$", f"{nom} = {v}", stricts)
+            assert n == 1, nom
     films = os.path.join(dossier, "videos")
     if os.environ.get("VIDEO"):
         for f in os.listdir(films):
@@ -206,6 +219,8 @@ def lancer(cible, duree=20.0, arret=None, arguments="", visible=False, clavier="
             with open(ini, "w", encoding="utf-8") as f:
                 f.write(reglages)
         texte = lire()
+        if carte:
+            shutil.move(carte, os.environ["CARTE"])
         if os.environ.get("PHOTOS"):
             for f in sorted(os.listdir(photos)):
                 shutil.copy2(os.path.join(photos, f), os.environ["PHOTOS"])

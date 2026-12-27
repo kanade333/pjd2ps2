@@ -4,7 +4,7 @@
   python -I -X utf8 convertir.py game.iso output.iso [travail=folder] [programme=portage.elf] [processus=N] [verifier | verifiee]
 
 Only files that the disc lets anyone read are used: its title sheet (PARAM.SFO), its three archives, its intro video and its icon.
-Its program is never opened (it only counts in the checksum of the whole image).
+Its program is encrypted there, and left alone. If this image holds it in the clear, the lyrics are read in it, and nothing else (paroles.py).
 
 Writes one line per event, fields separated by tabs:
   etape   controle | lecture | donnees | disque     progress (0 to 1)
@@ -36,6 +36,7 @@ OCTETS, EMPREINTE = 1402929152, "098758b6d50c584b874e032b15e5b68aa97e5a16"      
 AUTRES = True                      # also proceed with an image of the same game that is not exactly that of the disc, after saying so
 ARCHIVES = ["DivaDataList", "DivaScriptList", "DivaSoundList"]
 SEULS = ["PSP_GAME/ICON0.PNG", "PSP_GAME/USRDIR/media/movie/Opening.pmf"]
+PROGRAMME = ["PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/SYSDIR/BOOT.BIN"]
 PARTS = {"lecture": .12, "donnees": .76, "disque": .12}   # of the total time, roughly
 
 
@@ -198,16 +199,27 @@ def extraire(image, fichiers, lire):
     import chemins
     import iso_psp
     a = Avance("lecture", sum(fichiers[f"PSP_GAME/USRDIR/media/afs/{x}.afs"][1] for x in ARCHIVES))
+
+    def garder(c):
+        but = os.path.join(chemins.ISO, *c.split("/"))
+        os.makedirs(os.path.dirname(but), exist_ok=True)
+        with open(but, "wb") as s:
+            s.write(lire(c))
     try:
         for c in SEULS:
-            but = os.path.join(chemins.ISO, *c.split("/"))
-            os.makedirs(os.path.dirname(but), exist_ok=True)
-            with open(but, "wb") as s:
-                s.write(lire(c))
+            garder(c)
         for x in ARCHIVES:
             afs.extraire(image, os.path.join(chemins.AFS, x), fichiers[f"PSP_GAME/USRDIR/media/afs/{x}.afs"][0] * iso_psp.SECTEUR, a)
     except (ValueError, MemoryError) as e:      # out of memory: the image announces absurd sizes
         raise Refus("abime", repr(e)) from e
+    for c in PROGRAMME:
+        with contextlib.suppress(Refus, KeyError, MemoryError):     # damaged or missing: the game does without lyrics
+            garder(c)
+    import paroles                              # not before: it needs the lists of the archives
+    if os.path.isdir(chemins.PAROLES):
+        with contextlib.suppress(OSError):      # a folder that nobody can write to
+            paroles.preparer()
+    print(*paroles.bilan(), sep="\n", file=sys.stderr)
 
 
 def silence():
@@ -230,15 +242,22 @@ def accident(e):
 
 
 def ffmpeg():
-    """Does it start? The game does without it, but it is better to know"""
+    """Does it start, and read the added songs? The game does without it and without them, but it is better to know"""
     import subprocess
     import chemins
-    try:
-        if not subprocess.run([chemins.FFMPEG, "-version"], stdin=subprocess.DEVNULL, capture_output=True, **chemins.SANS_FENETRE).returncode:
-            return
-    except OSError:
-        pass
-    print("FFmpeg could not start: no intro video, and the level editor will not know where the music is loud.", file=sys.stderr)
+
+    def marche(*a):
+        try:
+            r = subprocess.run([chemins.FFMPEG, *a], stdin=subprocess.DEVNULL, capture_output=True, **chemins.SANS_FENETRE)
+            return not r.returncode and r.stdout
+        except OSError:
+            return False
+    if not marche("-version"):
+        print("FFmpeg could not start: no intro video, and the level editor will not know where the music is loud.", file=sys.stderr)
+    sons = [f for f in os.listdir(chemins.CHANSONS) if f.endswith(".mp3")] if os.path.isdir(chemins.CHANSONS) else []
+    if not all(marche("-v", "error", "-t", "1", "-i", os.path.join(chemins.CHANSONS, f), "-af", "volume=0dB", "-f", "s16le", "-") for f in sons):
+        print("This FFmpeg cannot read the added songs: the disc is made without them.", file=sys.stderr)
+        os.environ["FABRIQUE_CHANSONS"] = chemins.CHANSONS = os.path.join(chemins.TRAVAIL, "without_songs")      # a folder that does not exist
 
 
 def donnees(processus):

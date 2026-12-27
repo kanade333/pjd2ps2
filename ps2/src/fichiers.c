@@ -19,7 +19,9 @@
 #define MORCEAU (64 * 2048)
 
 static enum { HOTE, DISQUE, CLE } lieu;
-static char base[160];  // USB stick: "mass0:/PORTAGE/"
+static int sd;          // CLE is an SD card in an MX4SIO adapter
+static int pret;        // the I/O processor accepts our modules
+static char base[160];  // USB stick or SD card: "mass0:/PORTAGE/"
 static PaquetFichier *paquets[N_PAQUETS];
 void (*fichiers_pendant)(void);
 
@@ -40,23 +42,45 @@ static void patienter(int ms)
         ;
 }
 
-// USB stick drivers (FAT32, exFAT). The device is then called mass0:
-static int pilotes_usb(void)
+int fichiers_sd(void) { return sd; }
+
+int pilote_lancer(void *module, u32 taille)
 {
-#define PILOTE(nom) {extern unsigned char nom##_irx[]; extern unsigned int size_##nom##_irx; int r; \
-                     if (SifExecModuleBuffer(nom##_irx, size_##nom##_irx, 0, NULL, &r) < 0) return 0;}
-    SifInitIopHeap();
-    SifLoadFileInit();
-    sbv_patch_enable_lmb();
-    PILOTE(bdm) PILOTE(bdmfs_fatfs) PILOTE(usbd) PILOTE(usbmass_bd)
-    return 1;
+    if (!pret) {
+        pret = 1;
+        SifInitIopHeap();
+        SifLoadFileInit();
+        sbv_patch_enable_lmb();
+    }
+    int r = 0;
+    return SifExecModuleBuffer(module, taille, 0, NULL, &r) >= 0 && r != 1;  // 1: it did not stay in memory
+}
+
+// PCSX2 does not imitate the MX4SIO adapter: its driver would freeze the I/O processor for good. On a console, the result of a VU0
+// division arrives a few cycles late; in PCSX2, at once.
+static int console(void)
+{
+    float retard = 0, q;
+    for (int i = 0; i < 100; i++, retard += q)
+        __asm__ volatile("vdiv $Q, $vf0w, $vf0w\nvwaitq\nvdiv $Q, $vf0x, $vf0w\nvaddq.x $vf1, $vf0, $Q\nvwaitq\nqmfc2 %0, $vf1" : "=r"(q));
+    return retard > 0;
+}
+
+// Drivers of a USB stick or of an SD card (FAT32, exFAT). The device is then called mass0:
+// The one of the adapter shares the bus of the controllers: with SIO2MAN of the kit, manette_init takes the other modules of the kit too.
+static int pilotes(void)
+{
+    // usbd first, for the card too: it resets the USB controller, which the reset of the IOP leaves running, still writing for the
+    // drivers of the launcher in a memory that is no longer theirs
+    return PILOTE(usbd) && PILOTE(bdm) && PILOTE(bdmfs_fatfs) && (!sd || PILOTE(sio2man)) &&
+           (sd && console() ? PILOTE(mx4sio_bd) : PILOTE(usbmass_bd));  // tests: in PCSX2, a stick stands in for the card
 }
 
 int fichiers_init(const char *programme)
 {
     if (!strncmp(programme, "host", 4))
         return presents();
-    if (!strncmp(programme, "cdrom", 5)) {
+    if (!strncmp(programme, "cdrom", 5) || !strncmp(programme, "cdfs", 4)) {
         lieu = DISQUE;
         for (int i = 0; i < 100; i++, patienter(100))  // the drive restarts after the IOP reset
             if (presents())
@@ -64,12 +88,6 @@ int fichiers_init(const char *programme)
         return 0;
     }
     lieu = CLE;
-    secours_note("USB drivers");
-    if (!pilotes_usb()) {
-        secours_note("USB drivers: failed");
-        return 0;
-    }
-    secours_note("looking for the USB stick (%s)", programme);
     char dossier[128] = "";  // the program's own, without the device
     const char *d = strchr(programme, ':');
     d = d ? d + 1 : programme;
@@ -77,12 +95,28 @@ int fichiers_init(const char *programme)
     if (strrchr(d, '/') && strrchr(d, '/') - d < (int)sizeof dossier - 1)
         sprintf(dossier, "%.*s", (int)(strrchr(d, '/') + 1 - d), d);
     const char *essais[] = {dossier, NOM "/", ""};
-    for (int i = 0; i < 150; i++, patienter(100))
-        for (int k = 0; k < 4 * 3; k++) {
-            sprintf(base, "mass%d:/%s", k / 3, essais[k % 3]);
-            if (presents())
-                return 1;
+    // USB stick, SD card, slow USB stick. Most launchers call them all mass:, and the driver of the adapter disturbs the controller:
+    // it only stays if the files are on the card
+    static const int SECONDES[] = {5, 6, 15};
+    const int premier = !strncmp(programme, "mx4sio", 6);
+    for (int t = premier; t < 3; t++) {
+        const char *quoi = (sd = t == 1) ? "SD card" : "USB stick";
+        if (t > premier) {
+            iop_neuf();
+            pret = 0;
         }
+        secours_note("looking for the %s (%s)", quoi, programme);
+        if (!pilotes())
+            secours_note("%s drivers: failed", quoi);
+        for (int i = 0; i < SECONDES[t] * 10; i++, patienter(100))
+            for (int k = 0; k < 4 * 3; k++) {
+                sprintf(base, "mass%d:/%s", k / 3, essais[k % 3]);
+                if (presents()) {
+                    secours_note("files found on the %s, %s", quoi, base);
+                    return 1;
+                }
+            }
+    }
     lieu = DISQUE;  // a launcher that does not say where it starts from
     return presents();
 }

@@ -8,7 +8,7 @@ Three parts, in this order. All of it was done on Windows; the PS2 program and t
     export PS2DEV=/path/to/the/kit      # or a line "PS2DEV := /path/to/the/kit" in ps2/local.mk
     make -C ps2                         # -> ps2/obj/portage.elf
 
-The program displays the date of its compilation; `make -C ps2 VERSION=1.0` gives the published one, byte for byte with the same kit.
+The program displays the date of its compilation; `make -C ps2 VERSION=2.0` gives the published one, byte for byte with the same kit.
 
 On Windows, use MSYS2. The programs of the kit need its 32-bit libraries; without them, `make` only says "Error 127":
 
@@ -21,7 +21,7 @@ and in `ps2/local.mk`:
 
 The scripts `ps2/*.sh` also need `python` in the `PATH` (tested with 3.14).
 
-**2. The small FFmpeg**, which reads the intro and the music of the game, and nothing else. In MSYS2 (MINGW64), with the archive
+**2. The small FFmpeg**, which reads the intro and the music of the game, and the mp3 of the added song. In MSYS2 (MINGW64), with the archive
 `ffmpeg-9.1.tar.xz` from ffmpeg.org, whose checksum is verified by the script:
 
     pacman -S make mingw-w64-x86_64-gcc
@@ -47,7 +47,7 @@ not read.
 
 ## Checking the published exe
 The build is reproducible: the same sources and the same versions of the tools always give the same exe, byte for byte. To get the one of
-version 1.0, take the source code of that version, run the three steps of "Building", with `make -C ps2 VERSION=1.0` for the first one, then
+version 2.0, take the source code of that version, run the three steps of "Building", with `make -C ps2 VERSION=2.0` for the first one, then
 compare the sum with the one in `SHA256SUMS.txt`, on the releases page:
 
     sha256sum fabrique/obj/pjd2ps2.exe
@@ -142,6 +142,7 @@ And those of the scripts:
 | `verifier`, `verifiee` | check, checked |
 | `lister`, `extraire` | list, extract |
 | `planche`, `police` | sheet, font |
+| `paroles` | lyrics |
 | `musique`, `bruit`, `morceau` | music, sound effect, piece of music |
 | `cheveux`, `attente`, `acte`, `objet`, `galerie` | hair, loading screen, activity, item, gallery |
 
@@ -180,9 +181,15 @@ And those of the scripts:
 - `dma_reset` calls `ResetEE(1)`, which turns off the vertical blank interrupt: everything that uses it is installed afterwards.
 - `fichiers_init`: `cdrom0:` = the disc; otherwise a USB stick, in the folder of the program, then `PORTAGE/`, then the root, on
   `mass0:` to `mass3:` for 15 s; the disc last. Same folders on the disc and on the stick.
+- Without a disc, the search goes: USB stick 5 s, SD card in an MX4SIO adapter 6 s, USB stick 15 s, with a reset of the IOP in between. A
+  launcher that says `mx4sio:` starts at the card. `usbd` is loaded first each time: it resets the USB controller, which the launcher left
+  running. The adapter shares the bus of the controllers and memory cards, and the console's own modules block it: `manette.c` and
+  `sauvegarde.c` then take those of the kit. The same when Open PS2 Loader reads the ISO from the adapter: its driver, `mx4sio`, is found in
+  the memory of the IOP. Versions before October 2026 leave no SIO2MAN in memory: the driver can hold `rom0:XSIO2MAN` (one library,
+  1.2), but neither `rom0:SIO2MAN` (1.1) nor the one of the kit loaded after it (two libraries, it only takes the first). The slot of the adapter is never looked at for a memory card (`manette_adaptateur`). In PCSX2, which would freeze, a USB stick stands in for the card (`console`).
 - Rescue screen (`secours.c`): a text to photograph in case of a crash, a freeze or missing files.
   `bash outils/adresses.sh 00108768 ...` gives back the functions and the lines of the last compiled program. For another version, write it
-  first, as on the screen: `bash outils/adresses.sh 1.0 00108768 ...`. `make -C ps2 VERSION=1.0` compiles a published one again; for a
+  first, as on the screen: `bash outils/adresses.sh 1.0 00108768 ...`. `make -C ps2 VERSION=2.0` compiles a published one again; for a
   dated one, keep its `portage_debug.elf`: the script says how.
 
 ## Picture
@@ -224,8 +231,9 @@ a checksum; the sequence number only advances once the write has succeeded, so a
 Levels from the editor: `levelNNNa` and `levelNNNb`, in the same folder.
 
 ## What comes from the disc, and what is ours
-The disc provides the images, the dances, the stages, the scripts and the music. The rest is in the game's program, which the tool does not
-read: it is deduced from the files, or it is ours.
+The disc provides the images, the dances, the stages, the scripts and the music. The rest is in the game's program, which is encrypted: it is
+deduced from the files, or it is ours. The lyrics are typed by the person (`outils/paroles.py`), or read in the program if their image holds it
+unencrypted: the tool knows no address, only the shape of the tables, and keeps nothing else from it.
 - `outils/chansons.py` deduces what goes with what in each song: from the names of the files, the number of views and of pictures its
   script asks for, its length. The few corrections made by looking at the result are listed at its beginning.
 - `outils/regles.py` (required accuracy, scoring, gauge, pace, rewards), `outils/disposition.py` (position of the images on the screen) and

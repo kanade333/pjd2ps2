@@ -37,8 +37,10 @@ ECARTES = """tkinter test unittest pydoc doctest pdb lib2to3 ssl _ssl asyncio xm
 turtle turtledemo distutils bz2 lzma compression ctypes decimal _pydecimal _hashlib select selectors tarfile zipfile gzip typing argparse pathlib
 difflib statistics fractions json csv pprint importlib.metadata importlib.resources sysconfig base64 glob gettext tracemalloc py_compile getopt
 numbers secrets hmac _osx_support _aix_support""".split()
-# Our scripts for the added songs: fabriquer.py loads them only if the project has some, the tool has none
-AJOUTS = ["editeur", "perso"]
+# Stages and effects of ours that outils/perso.py takes if they are there: the tool has none
+AJOUTS = ["magie"]
+# The added songs that go with the tool (perso/): the sheet, the thumbnail, the title and the music of each. Their own terms: licenses/songs.txt
+CHANSONS = ["theme"]
 # What licenses/THIRD-PARTY.txt describes. unicodedata must stay: without it, an error message with accents breaks
 PYD = {"_multiprocessing.pyd", "_queue.pyd", "_socket.pyd", "unicodedata.pyd"}
 
@@ -89,6 +91,9 @@ def archive():
         ajouter(z, f"python/python{VERSION}.zip", biblio.getvalue())
         for f in [*scripts, os.path.join(OUTILS, "convertir.py")]:
             ajouter(z, "outils/" + os.path.basename(f), lire(f))
+        for n in CHANSONS:
+            for f in (n + ".txt", n + ".png", n + "_titre.png", n + ".mp3"):
+                ajouter(z, "chansons/" + f, lire(PROJET, "perso", f))
         ajouter(z, "portage.elf", lire(PROJET, "ps2", "obj", "portage.elf"))
         ajouter(z, "ffmpeg.exe", lire(OBJ, "ffmpeg.exe"))
         for f in sorted(glob.glob(os.path.join(PROJET, "licenses", "**"), recursive=True)):

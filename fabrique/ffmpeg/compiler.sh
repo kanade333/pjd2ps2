@@ -1,6 +1,7 @@
 #!/bin/bash
 # pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
-# Compiles the tool's small FFmpeg: just enough to read the intro and the music of the game, under the LGPL 2.1 or later license.
+# Compiles the tool's small FFmpeg: just enough to read the intro and the music of the game, and the mp3 files of the added songs, under the
+# LGPL 2.1 or later license.
 #   bash fabrique/ffmpeg/compiler.sh ffmpeg-9.1.tar.xz [work folder]      -> fabrique/obj/ffmpeg.exe
 # To be run in MSYS2 (MINGW64), after "pacman -S make mingw-w64-x86_64-gcc". The archive comes from https://ffmpeg.org/releases/;
 # nothing in it is modified.
@@ -24,12 +25,12 @@ liste() { local genre=$1; shift; for x in "$@"; do printf -- '--enable-%s=%s ' "
     --disable-ffplay --disable-ffprobe --disable-avdevice --enable-static --disable-shared --enable-small \
     --disable-pthreads --enable-w32threads --extra-ldflags=-static \
     $(liste protocol file pipe fd) \
-    $(liste demuxer mpegps h264 wav adx) \
-    $(liste parser h264 adx) \
-    $(liste decoder h264 atrac3p adpcm_adx) \
+    $(liste demuxer mpegps h264 wav adx mp3) \
+    $(liste parser h264 adx mpegaudio) \
+    $(liste decoder h264 atrac3p adpcm_adx mp3float) \
     $(liste encoder mpeg2video pcm_s16le) \
     $(liste muxer mpeg2video pcm_s16le) \
-    $(liste filter aresample aformat anull null format scale)
+    $(liste filter aresample aformat anull null format scale volume)
 make -j"${TACHES:-$(nproc)}" ffmpeg.exe
 strip -o "$ici/../obj/ffmpeg.exe" ffmpeg.exe
 cp ffbuild/config.log "$ici/../obj/ffmpeg_config.log"

@@ -4,7 +4,7 @@
 musique.py musique input.aix output.mus    interleaved stream of the ADX channels, in 2048-byte sectors
 musique.py wav input.aix|.adx output.wav [track]    decoding, for checking
 musique.py bruit input.adx output.vag     short sound in SPU2 ADPCM (single channel, original sample rate)
-musique.py morceau input.mp3 output.mus   any sound file, read by a full ffmpeg (the small one of fabrique/ffmpeg only knows the sounds of the game)
+musique.py morceau input.mp3 output.mus   any sound file, read by a full ffmpeg (the small one of fabrique/ffmpeg only knows the sounds of the game and mp3)
 
 .mus file: 1 header sector, then the data sectors. Each sector contains
 2016 bytes of 18-byte ADX blocks (32 samples), one channel after the other.

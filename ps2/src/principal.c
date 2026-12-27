@@ -22,9 +22,17 @@ int essais(int argc, char **argv);
 // No POSIX threads here: without these two empty functions, meant to be replaced, the PS2SDK pulls in pthread-embedded (LGPL)
 void __libpthreadglue_init(void) {}
 void __libpthreadglue_deinit(void) {}
+// The same for the time zone and the clock: before main, the PS2SDK would read them through the I/O processor as the launcher left it
+void _libcglue_timezone_update(void) {}
+void _libcglue_rtc_update(void) {}
+// And for the current folder: our paths are complete
+void _libcglue_args_parse(int argc, char **argv) { (void)argc, (void)argv; }
+// First instructions of the program. When there are no arguments, the PS2SDK looks for others where $4 points: a launcher that gives
+// none leaves anything there, and the program would crash before main
+__asm__(".text\n.set push\n.set noreorder\n.globl entree\nentree:\nj __start\nmove $4, $0\n.set pop\n");
 
 // The launcher (uLaunchELF, OPL...) leaves its modules on the IOP, including its own controller modules: start again from a fresh IOP.
-static void iop_neuf(void)
+void iop_neuf(void)
 {
     SifInitRpc(0);
     while (!SifIopReset("", 0))
@@ -61,18 +69,18 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "sale"))
             salir();
     secours_init();
-    secours_note("I/O processor reset");
-    iop_neuf();
     aff_reset();
     secours_veiller();
+    secours_note("I/O processor reset");
+    iop_neuf();
     const char *programme = argc && argv[0] ? argv[0] : "";
     printf("PORTAGE: start (%s), version %s\n", programme, version);
     for (int i = 1; i < argc; i++)
         if (!strncmp(argv[i], "depuis=", 7))  // tests: as if the program came from there
             programme = argv[i] + 7;
     if (!fichiers_init(programme))
-        secours_arret("Game files not found (started from %s).\n\n   USB stick: copy everything from the ISO into a " NOM " folder (FAT32 or exFAT),\n"
-                      "   then start " NOM ".ELF from there.", programme);
+        secours_arret("Game files not found (started from %s).\n\n   USB stick, or SD card in an MX4SIO adapter (second memory card slot):\n"
+                      "   copy everything from the ISO into a " NOM " folder (FAT32 or exFAT),\n   then start " NOM ".ELF from there.", programme);
     secours_note("controller modules");
     manette_init();
     secours_note("sound modules");

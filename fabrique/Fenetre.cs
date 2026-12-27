@@ -15,7 +15,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle(T.Nom)]
 [assembly: AssemblyProduct(T.Nom)]
 [assembly: AssemblyDescription("Turns your own PSP game into a disc for your PS2")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]      // from this version on, a path can be longer than 260 characters
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -26,7 +26,10 @@ static class Programme
     [STAThread]
     static void Main(string[] a)
     {
-        SetDefaultDllDirectories(0x800);        // libraries come from Windows only, never from the download folder the exe may be in
+        // Libraries come from Windows only, never from the download folder the exe may be in. Not with Wine (Linux): its .NET, which comes
+        // from Mono, would not find any of them any more, and the window could not open
+        if (Type.GetType("Mono.Runtime") == null)
+            SetDefaultDllDirectories(0x800);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
@@ -92,7 +95,7 @@ sealed class Fenetre : Form
         Placer(etape, 40, 420, 330, 26, 16, true, Style.Clair);
         Placer(detail, 40, 448, 330, 80, 13, false, Style.Doux);
         Placer(page, 412, 128, 448, 330, 13.5, false, Style.Clair);
-        Placer(pied, 40, 531, 820, 20, 11.5, false, Color.FromArgb(140, 128, 172));
+        Placer(pied, 40, 527, 820, 31, 11.5, false, Color.FromArgb(140, 128, 172));      // two lines with the wider fonts of other systems
         etape.TextAlign = detail.TextAlign = ContentAlignment.TopCenter;
         disque.Bounds = Boite(50, 108, 310, 310);
         Controls.Add(disque);

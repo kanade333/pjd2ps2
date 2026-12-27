@@ -6,6 +6,7 @@
 #include <kernel.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include <tamtypes.h>
 
 #define PATIENCE 8   // seconds of startup before showing the log
@@ -39,6 +40,14 @@ __asm__(".text\n.set push\n.set noat\n.set noreorder\n.align 3\n.globl secours_e
         "lui $8, %hi(secours_plantage)\naddiu $8, $8, %lo(secours_plantage)\n"
         "mtc0 $8, $14\nsync.p\neret\nnop\n"
         ".set pop\n");
+
+// init_scr (PS2SDK) wants the version of the BIOS, to choose between PAL and NTSC, and asks the I/O processor for it: when that one is
+// stuck, the text would never appear. This function takes the place of the kit's. Always NTSC, like the game: reading the ROM from here
+// crashes some slim consoles (SCPH-77004, noted in the history of PS2SDK).
+char *GetRomName(char *nom)
+{
+    return memcpy(nom, "0100JC20000101", 14);    // no room for a zero at the end
+}
 
 static void ouvrir(const char *titre)
 {
@@ -94,7 +103,8 @@ static void veiller(void *a)
     (void)a;
     for (;;) {
         SleepThread();
-        ouvrir(demarre ? "The game is stuck. Please take a photo of this screen." : "Starting...");
+        if (demarre)
+            ouvrir("The game is stuck. Please take a photo of this screen.");
         journal();
         montre = 1;
         if (demarre)
@@ -115,6 +125,7 @@ void secours_init(void)
 
 void secours_veiller(void)
 {
+    ouvrir("Starting...");
     ChangeThreadPriority(GetThreadId(), 64);  // the program starts with the highest one
     veilleur = fil_lancer(veiller, 2);
     AddIntcHandler(INTC_VBLANK_E, retour_image, 0);

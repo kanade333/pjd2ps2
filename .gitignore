@@ -1,6 +1,6 @@
 # Nothing from the game, nothing that is built
 /donnees/
-/perso/
+/lyrics/
 /ps2/obj*/
 /ps2/local.mk
 /fabrique/obj/
@@ -38,3 +38,7 @@ __pycache__/
 *.png
 *.jpg
 *.ps2
+# The song that comes with the tool
+!/perso/theme.mp3
+!/perso/theme.png
+!/perso/theme_titre.png

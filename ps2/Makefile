@@ -22,12 +22,12 @@ export TEMP := $(TMP)
 
 CFLAGS := -D_EE -O2 -G0 -std=gnu11 -Wall -Wdouble-promotion -fsingle-precision-constant -ffast-math -g \
           -I$(PS2SDK)/ee/include -I$(PS2SDK)/common/include -Isrc $(EN_PLUS)
-LDFLAGS := -T$(PS2SDK)/ee/startup/linkfile -L$(PS2SDK)/ee/lib -Wl,-zmax-page-size=128 -Wl,--no-warn-mismatch
+LDFLAGS := -T$(PS2SDK)/ee/startup/linkfile -Wl,-e,entree -L$(PS2SDK)/ee/lib -Wl,-zmax-page-size=128 -Wl,--no-warn-mismatch
 LIBS := -lmpeg -lgraph -ldma -ldebug -laudsrv -lpatches -lpad -lmc -lcdvd -lm -lc -lkernel
 
 SRC := $(wildcard src/*.c)
 VU := $(wildcard vu/*.vsm)
-IRX := audsrv bdm bdmfs_fatfs usbd usbmass_bd
+IRX := audsrv bdm bdmfs_fatfs usbd usbmass_bd mx4sio_bd sio2man padman mcman mcserv
 OBJS := $(SRC:src/%.c=$(OBJ)/%.o) $(VU:vu/%.vsm=$(OBJ)/%.vo) $(IRX:%=$(OBJ)/%_irx.o)
 
 all: $(OBJ)/portage.elf

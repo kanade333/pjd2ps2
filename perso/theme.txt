@@ -1,0 +1,550 @@
+# "myself theme", by kanade. The words of the sheets are explained at the top of outils/perso.py.
+# 213 BPM, 92 bars: 1-8 calm, 9-20 chorus, 21-24 verse, 25-32 rise, 33-48 chorus, 49-56 calm, 57-68 chorus, 69-72 rise, 73-92 calm.
+# Staging: dark and sad, with many changes.
+
+numero 5
+titre myself theme
+artiste kanade
+musique theme.mp3
+bpm 213
+mesures 92
+fin 93.4
+debut 0.040
+volume -2.9
+vol 7 6 5
+etoiles 2 4 7
+
+[scene]
+1     decor 25
+1     danse 0 temps 8
+1     camera libre 0 5.6 10 0 5 0 puis 0 6 12.5 0 4.6 0 doux 16 temps
+1     visage 0
+1     bouche ..I. ..N.
+2     bouche ..E. ..N.
+3     camera libre 0 6.2 4.8 0 6 0 puis 0 5.3 10 0 4.6 0 doux
+5     image 162
+5     miku cache
+5     visage 14
+5     bouche U.N. E.U.
+6     bouche E.U. E.U.
+7     decor 30
+7     danse 62 temps 16
+7     miku montre
+7     camera libre -2.2 5.9 5.6 0 5.6 0 puis 1.2 5.8 6.4 0 5.3 0
+7     bouche A.U. E.U.
+8     bouche E.U. I.A.
+9     decor 21
+9     danse 69 temps 24
+9     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5
+9     visage 14
+9     bouche E.N. E.N.
+10     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux 8 temps
+10     visage 0
+10     bouche U.A. E.N.
+11     decor 4
+11     danse 7 temps 2
+11     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4
+11     visage 14
+11     bouche E.A. E.A.
+12     image 85
+12     miku cache
+12     bouche E.I. N...
+13     decor 13
+13     danse 64 temps 24
+13     miku montre
+13     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2
+13     visage 10
+13     bouche ..U. A.U.
+14     image 165
+14     miku cache
+14     bouche A.E. A.N.
+15     decor 14
+15     danse 66 temps 36
+15     miku montre
+15     camera libre 0 6.4 6.6 0 5.8 0 puis 0 6 10.6 0 4.8 0 8 temps
+15     visage 7
+15     bouche E.A. E.A.
+16     camera libre 5.5 6 8.5 0 4.9 0 puis -5.5 5.8 8.5 0 4.9 0 tourne 8 temps
+16     bouche I.N. E.N.
+17     decor 29
+17     danse 8 temps 2
+17     camera libre -5 7 7.4 0 5 0 puis -1.5 6.2 7 0 5.5 0 penche -5
+17     visage 0
+17     bouche E.N. E.N.
+18     decor 3
+18     danse 67 temps 24
+18     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5 8 temps
+18     bouche U.N. E.N.
+19     image 174
+19     miku cache
+19     visage 14
+19     bouche E.A. E.A.
+20     decor 31
+20     danse 16 temps 4
+20     miku montre
+20     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux
+20     bouche N.A. N...
+21     decor 4
+21     danse 2 temps 4
+21     camera libre 0 9.4 9 0 3.6 0 puis 0 7.6 7.4 0 4.8 0 doux 8 temps
+21     visage 7
+21     bouche U.A. N...
+22     decor 25
+22     danse 11 temps 12
+22     camera libre 5.2 5.7 3.4 0 5.6 0 puis 4.3 5.9 4.6 0 5.6 0 doux 8 temps
+22     bouche E.N. ....
+23     image 47
+23     miku cache
+23     visage 0
+23     bouche A.E. A.E.
+24     decor 29
+24     danse 2 temps 4
+24     miku montre
+24     camera libre .9 6.4 4.4 0 6.3 0 puis -.7 6.2 4.1 0 6.3 0
+24     bouche N... E.N.
+25     decor 13
+25     danse 50 temps 4
+25     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4 8 temps
+25     visage 10
+25     bouche U... ..E.
+26     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2
+26     bouche I.A. ..N.
+27     image 169
+27     miku cache
+27     visage 7
+27     bouche U... I.A.
+28     decor 4
+28     danse 7 temps 2
+28     miku montre
+28     camera libre 0 6.4 6.6 0 5.8 0 puis 0 6 10.6 0 4.8 0
+28     bouche N.A. N...
+29     decor 14
+29     danse 50 temps 4
+29     camera libre 5.5 6 8.5 0 4.9 0 puis -5.5 5.8 8.5 0 4.9 0 tourne
+29     visage 0
+29     bouche U.N. I.A.
+30     image 161
+30     miku cache
+30     bouche U.I. U.A.
+31     decor 29
+31     danse 8 temps 2
+31     miku montre
+31     camera libre -5 7 7.4 0 5 0 puis -1.5 6.2 7 0 5.5 0 penche -5
+31     visage 10
+31     bouche U.A. E.U.
+32     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5 8 temps
+32     bouche E.U. I.N.
+33     image 171
+33     miku cache
+33     visage 7
+33     bouche .... A.E.
+33     chance debut
+33.3   visage 7
+34     decor 21
+34     danse 58 temps 24
+34     miku montre
+34     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux
+34     bouche U.A. E.A.
+35     decor 30
+35     danse 48 temps 4
+35     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4
+35     visage 0
+35     bouche E.A. I.A.
+36     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2 8 temps
+36     bouche U.I. E.A.
+37     decor 4
+37     danse 2 temps 4
+37     camera libre 0 6.4 6.6 0 5.8 0 puis 0 6 10.6 0 4.8 0
+37     visage 14
+37     bouche U.A. N...
+38     camera libre 5.5 6 8.5 0 4.9 0 puis -5.5 5.8 8.5 0 4.9 0 tourne 8 temps
+38     bouche .... E.N.
+39     decor 13
+39     danse 64 temps 24
+39     camera libre -5 7 7.4 0 5 0 puis -1.5 6.2 7 0 5.5 0 penche -5 8 temps
+39     visage 10
+39     bouche E.A. E.A.
+40     image 133
+40     miku cache
+40     bouche E.A. E.A.
+41     decor 14
+41     danse 66 temps 36
+41     miku montre
+41     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5
+41     visage 7
+41     bouche I.U. E.A.
+42     image 162
+42     miku cache
+42     bouche U.N. A.N.
+43     decor 29
+43     danse 2 temps 4
+43     miku montre
+43     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux 8 temps
+43     visage 0
+43     bouche U... A.N.
+44     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4 8 temps
+44     bouche A.U. E.N.
+45     decor 3
+45     danse 8 temps 2
+45     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2
+45     visage 14
+46     decor 31
+46     danse 49 temps 4
+46     camera libre 0 6.4 6.6 0 5.8 0 puis 0 6 10.6 0 4.8 0 8 temps
+47     image 85
+47     miku cache
+47     visage 10
+47     bouche .... A.N.
+48     decor 21
+48     danse 69 temps 24
+48     miku montre
+48     camera libre 5.5 6 8.5 0 4.9 0 puis -5.5 5.8 8.5 0 4.9 0 tourne
+48     bouche .... U.A.
+49     image 64
+49     miku cache
+49     visage 0
+49     bouche N... ....
+49     chance fin
+51     image 167
+53     image 64
+53     visage 14
+54     bouche .... E.N.
+55     decor 13
+55     danse 62 temps 16
+55     miku montre
+55     camera libre 0 5.6 10 0 5 0 puis 0 6 12.5 0 4.6 0 doux 16 temps
+55     bouche U.A. I.E.
+56     bouche I.A. I.E.
+57     image 165
+57     miku cache
+57     visage 14
+57     bouche A.I. A.N.
+58     decor 30
+58     danse 65 temps 32
+58     miku montre
+58     camera libre -5 7 7.4 0 5 0 puis -1.5 6.2 7 0 5.5 0 penche -5
+58     visage 7
+58     bouche U.A. E.N.
+59     decor 4
+59     danse 7 temps 2
+59     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5 8 temps
+59     visage 0
+59     bouche A.U. A.U.
+60     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux
+60     bouche A.I. A.E.
+61     decor 13
+61     danse 50 temps 4
+61     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4
+61     visage 14
+61     bouche N.U. A.N.
+62     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2 8 temps
+62     bouche U.A. E.N.
+63     decor 14
+63     danse 66 temps 36
+63     camera libre 0 6.4 6.6 0 5.8 0 puis 0 6 10.6 0 4.8 0 8 temps
+63     visage 10
+63     bouche E.A. E.A.
+64     image 174
+64     miku cache
+64     bouche E.I. E.N.
+65     decor 29
+65     danse 8 temps 2
+65     miku montre
+65     camera libre 5.5 6 8.5 0 4.9 0 puis -5.5 5.8 8.5 0 4.9 0 tourne 8 temps
+65     visage 7
+65     bouche E.N. E.N.
+66     image 47
+66     miku cache
+66     bouche U.N. I.N.
+67     decor 3
+67     danse 67 temps 24
+67     miku montre
+67     camera libre -5 7 7.4 0 5 0 puis -1.5 6.2 7 0 5.5 0 penche -5
+67     visage 0
+67     bouche E.N. E.U.
+68     camera libre 2.4 6 9.5 0 5 0 puis -2.4 6.2 8.6 0 5.1 0 penche -7 5 8 temps
+68     bouche N.U. N...
+69     decor 13
+69     danse 64 temps 24
+69     camera libre -3.4 7.4 8.8 0 4.8 0 puis -2 6.4 7.4 0 5.4 0 doux 8 temps
+69     visage 7
+69     bouche U... A.N.
+70     camera libre 4.4 5.8 7.4 0 5.2 0 puis 5.6 6.4 6.6 0 5.4 0 penche 4 -4
+70     bouche E.A. U.A.
+71     image 169
+71     miku cache
+71     visage 0
+71     bouche N.I. E.N.
+72     decor 4
+72     danse 2 temps 4
+72     miku montre
+72     camera libre 3.2 5.6 11 0 4.8 0 puis 1.6 5.8 8.6 0 5.1 0 penche 8 2
+72     bouche E.A. E.N.
+73     decor 31
+73     danse 54 temps 32
+73     camera libre 0 6.2 4.8 0 6 0 puis 0 5.3 10 0 4.6 0 doux
+73     visage 14
+73     bouche I.E. I.N.
+74     bouche U.N. ....
+75     camera libre -2.2 5.9 5.6 0 5.6 0 puis 1.2 5.8 6.4 0 5.3 0 16 temps
+75     bouche A... U.N.
+77     image 161
+77     miku cache
+77     visage 0
+78     bouche U.N. ....
+79     decor 25
+79     danse 53 temps 28
+79     miku montre
+79     camera libre 0 9.4 9 0 3.6 0 puis 0 7.6 7.4 0 4.8 0 doux 16 temps
+79     bouche U.N. I.N.
+80     bouche .... I.N.
+81     decor 30
+81     danse 54 temps 32
+81     camera libre 5.2 5.7 3.4 0 5.6 0 puis 4.3 5.9 4.6 0 5.6 0 doux
+81     visage 14
+83     camera libre .9 6.4 4.4 0 6.3 0 puis -.7 6.2 4.1 0 6.3 0
+84     bouche .... U.A.
+85     decor 30
+85     danse 54 temps 32
+85     camera libre 0 5.6 10 0 5 0 puis 0 6 12.5 0 4.6 0 doux 16 temps
+85     visage 14
+88     image 167
+88     miku cache
+91     image 64
+
+[easy]
+5   o--- ---- .... o...  haut-g>
+6   o... .... .... ....  haut-d>
+7   o... .... .... ....  milieu-g<
+8   o... .... .... ....  haut-g<
+9   b... .... .... ....  monte-d>
+10  x... x... .... ....  descend-d>
+11  >... .... .... ....  arc-g<
+12  .... o... .... ....  bas-g>
+13  x... .... x--- ----  monte-g<
+14  .... x... .... ....  haut-g<
+15  >... .... .... ....  descend-d>
+16  .... b... .... ....  haut-d>
+17  x... .... x--- ----  bol-g<
+18  .... x... .... ....  arc-g<
+19  >... .... .... ....  zig-d>
+20  .... o... .... ....  monte-d<
+21  .... .... x--- ----  haut-d>
+22  .... b... .... ....  bas-d<
+23  o... .... .... ....  bas-d>
+24  .... .... o... ....  milieu-g>
+25  x... .... .... x---  monte-g>
+26  ---- .... .... ....  milieu-g>
+27  x--- ---- .... x...  descend-g>
+28  .... x... .... ....  bas-g>
+29  x... .... .... x---  haut-g>
+30  ---- .... .... ....  milieu-g>
+31  x--- ---- .... x---  monte-g<
+32  --.. .... .... ....  milieu-g>
+33  b... .... .... ....  bol-g<
+34  o... .... .... ....  haut-g<
+35  >... .... .... ....  arc-g<
+36  .... o... .... ....  descend-d>
+37  x... .... x--- ----  bas-g<
+38  .... x... .... ....  haut-g>
+39  >... .... o... ....  arc-g>
+40  .... b... .... ....  bol-g<
+41  o... .... o... ....  descend-g<
+42  .... .... o... ....  haut-g<
+43  .... .... x... ....  monte-g>
+44  .... .... x... ....  haut-g>
+45  o... .... o--- --..  haut-d>
+46  .... .... o... ....  descend-d<
+47  .... .... b--- --..  haut-d<
+48  .... .... o... ....  bas-d<
+53  o... .... .... ....  haut-g<
+54  o... .... .... ....  milieu-d>
+55  x... .... .... ....  haut-d>
+56  x... .... .... ....  bas-g<
+57  b... .... .... ....  arc-d>
+58  x... x... .... ....  haut-g<
+59  o... .... .... ....  descend-g>
+60  .... o... .... ....  bas-g>
+61  x... .... x--- ----  bol-g<
+62  .... x... .... ....  arc-g<
+63  b... .... .... ....  monte-d>
+64  .... o... .... ....  bas-d<
+65  x... .... .... ....  zig-d>
+66  x... x... .... ....  descend-g<
+67  >... .... .... ....  arc-d>
+68  .... o... .... ....  haut-d>
+69  .... .... b--- ----  bas-d<
+70  .... o... .... ....  descend-d<
+71  .... .... o... ....  haut-d<
+72  .... o... .... ....  monte-d>
+73  x... .... .... ....  haut-d>
+74  x... .... .... ....  milieu-g<
+75  x... .... .... ....  haut-g<
+77  x--- ---- .... ....  bas-d<
+78  x... .... .... ....  haut-d<
+79  o... .... .... ....  milieu-d<
+80  .... .... o... ....  haut-d>
+81  .... .... o... ....  bas-d>
+82  o... .... .... ....  bas-g<
+83  .... .... x... ....  milieu-g<
+84  .... .... x... ....  haut-g>
+85  b--- ---- ---- ----  haut-d>
+86  ---- ---- ---- ....  milieu-g>
+
+[normal]
+5   o... ..>. .... o...  bas-d<
+6   o... .... o... o...  bas-g<
+7   o--- --.. o... o...  milieu-g>
+8   o... o... o... o...  bas-d>
+9   b... .... x... x...  monte-d<
+10  x... x... x... ....  descend-g<
+11  >... .... t... t...  haut-g>
+12  t... t... t... ....  haut-d>
+13  b... x... x--- ----  zig-d<
+14  .... x... x... ....  arc-d>
+15  >... .... t... t...  descend-d<
+16  t... t... t... ....  monte-g<
+17  b... x... x--- ----  bas-g>
+18  .... x... x... ....  arc-g<
+19  >... .... t... t...  descend-g>
+20  t... t... t... ....  bas-d>
+21  b... x... x--- ----  milieu-d<
+22  .... x... .... ....  haut-d>
+23  t... .... t... t...  arc-d<
+24  .... t... t... ....  haut-g<
+25  a--- --.. c... c---  monte-g>
+26  ---- .... c.c. ....  bas-g<
+27  t--- ---- .... t---  bas-g>
+28  --.. t... t... ....  bas-d>
+29  a... .... c... c---  monte-d>
+30  ---- .... c.c. ....  bas-d<
+31  t--- ---- .... t---  bas-g<
+32  --.. t... t.t. ....  descend-g>
+33  a... .... .... c...  arc-g<
+34  c... .... c... c...  haut-g>
+35  >... .... t... t...  haut-d>
+36  t... t... t... ....  descend-d<
+37  b... x... x--- ----  bas-d<
+38  .... x... x... x...  arc-d<
+39  >... .... o... o...  haut-g<
+40  o... o... o... ....  descend-g>
+41  t... a... t... ....  bas-g<
+42  t... .... t... ....  arc-g>
+43  ..x. x... x... ....  monte-g<
+44  x.x. .... x... ....  bas-g>
+45  t... t... t--- --..  bas-d>
+46  t... .... t... ....  arc-d<
+47  b... o... o--- --..  descend-g<
+48  o.o. .... o... ....  zig-g<
+53  o... .... o... ....  bas-g<
+54  o... .... o... ....  milieu-g>
+55  c... .... .... ..c.  bas-g>
+56  c... .... c... ....  bas-d>
+57  b... .... x... x...  arc-d<
+58  x... x... x... ....  descend-g<
+59  >... .... t... t...  haut-g>
+60  t... t... t... ....  haut-d>
+61  x... .... b--- ----  bol-d<
+62  .... x.x. .... ....  descend-d>
+63  t... .... t... t...  bas-d<
+64  t... t... >... ....  bas-g<
+65  x... .... x... ....  bol-g<
+66  b... x... x... ....  monte-g>
+67  >... .... t... t...  haut-g>
+68  t... t... t... ....  haut-d>
+69  o... .... o--- ----  descend-d>
+70  .... o.o. .... ....  haut-d<
+71  a... .... t... ....  haut-g<
+72  .... t... t.t. ....  monte-g<
+73  t... .... t... ....  bas-g>
+74  t... .... t--- --..  bas-d>
+75  c... .... ..c- ----  milieu-d<
+77  c.c. .... .... ....  haut-d>
+78  c... .... c... ....  haut-d<
+79  x... .... ..x- ----  haut-g<
+80  .... .... x.x. ....  milieu-g<
+81  o... .... o... ....  bas-g>
+82  o... .... .... ....  bas-d>
+83  c... .... c... ....  haut-d>
+84  .... .... c... c...  milieu-d<
+85  q--- ---- ---- ----  bas-g<
+86  ---- ---- ---- ....  milieu-g>
+
+[hard]
+5   x... ..>. .... x...  haut-g>
+6   c... x... >... x...  haut-d>
+7   x... x... c... x...  milieu-d<
+8   o... x... o.o. o...  bas-d>
+9   q... o.o. t.t. a...  descend-d<
+10  c... c.>. t.t. a...  arc-d>
+11  >... x... o... b...  bas-d<
+12  o... t... o.o. o.o.  bas-g<
+13  b.o. o.o. t--- ----  milieu-g>
+14  .... a.>. t.t. t...  arc-g>
+15  >... x... b... x...  zig-g<
+16  o... a... >.o. o.o.  descend-g>
+17  b.o. o.o. t--- ----  zig-d>
+18  .... a.>. t.t. t...  arc-d<
+19  >... x... o... b...  haut-g<
+20  o... t... >.o. o.o.  monte-g>
+21  b... x.x. x--- ----  milieu-d>
+22  .... a.t. .... ....  haut-d<
+23  b... t... c... a...  bas-d<
+24  .... t... o.o. o...  bas-g<
+25  b... x.x. x... a---  monte-g>
+26  ---- .... c.c. ....  haut-g<
+27  b--- ---- ..t. a---  descend-g>
+28  --.. c... t.t. t...  bas-d>
+29  a... x.x. x... a---  monte-d<
+30  ---- .... c.c. c.c.  haut-d<
+31  b--- ---- ..t. a---  descend-g<
+32  --.. c... a.t. ....  haut-g<
+33  q... x... c.c. c...  zig-g>
+34  a.t. t... o... b.x.  bas-d>
+35  >... x... o... b...  monte-d<
+36  o... t... b.o. <.o.  descend-g<
+37  o.o. b.o. t--- ----  bas-g>
+38  .... a.>. t... t...  bol-d>
+39  >... x... b... x.x.  haut-d<
+40  o... a... >.o. o.o.  haut-g<
+41  t... a... t.t. t.t.  descend-g>
+42  o... o... o.o. o.o.  bas-d>
+43  x.<. b... c... t...  milieu-d<
+44  c.c. c.c. t... ....  bas-g<
+45  b.o. o.o. x--- --..  descend-g<
+46  o... b... o.o. o.o.  bas-g>
+47  b.x. x... o--- --..  zig-d>
+48  o.o. o... b... x.x.  monte-d<
+53  x... .... t... c...  bas-g<
+54  c... .... c... x...  milieu-g>
+55  c... .... t... ..<.  haut-g<
+56  o... .... o... o...  haut-g>
+57  q... o.o. t.t. a...  haut-d>
+58  c... c.>. t.t. t...  descend-d<
+59  >... x... o... b...  monte-g<
+60  o... t... o.o. b.o.  zig-g>
+61  o.o. o... a--- ----  bas-d>
+62  .... a.>. t.t. t...  bas-g>
+63  b... x... o... b...  monte-d>
+64  o... t... >.o. o.o.  zig-d<
+65  b... o.o. t.t. a...  zig-g<
+66  c... c.>. t.t. t...  arc-g>
+67  >... x... o... b...  monte-g<
+68  o... t... >.o. o.o.  haut-g>
+69  b... c... x--- ----  descend-d>
+70  .... a.>. c... x...  haut-d<
+71  b... t... o... a.t.  haut-g<
+72  .... c... >.t. t.t.  descend-g>
+73  t... o... t... ....  bas-d>
+74  x... x... x... ....  milieu-d<
+75  c... .... x.x- ----  bas-g<
+77  x.x. .... .... ....  bas-g>
+78  c... .... c... ....  haut-g>
+79  x... .... ..t- ----  haut-d>
+80  .... .... o.o. ....  milieu-d>
+81  t... .... t... ....  bas-d<
+82  c... .... .... ....  bas-g<
+83  o... .... o... ....  haut-g<
+84  .... .... x... x...  milieu-g>
+85  q--- ---- ---- ----  bas-d>
+86  ---- ---- ---- ....  milieu-g>
