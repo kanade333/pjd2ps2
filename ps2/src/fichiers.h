@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Game files: on the disc, in a folder of a USB stick or of an SD card (MX4SIO adapter), or in the PC's folder during tests (host:).
 // A pack (.pak) is read in one go; its files are then used in place, without copying.
 #pragma once
@@ -17,6 +17,18 @@ void paquet_poser(int place, void *f);                // a pack already read, NU
 void *fichier_charger(const char *nom, u32 *taille);  // looks in the packs, then on the disc; aligned on 64 bytes
 void *fichier_present(const char *nom, u32 *taille);  // only in the packs, NULL without a message if it is missing
 void fichier_liberer(void *f);                        // does nothing for a file from a pack
+
+// The sums of the files, made with the disc (sommes.dat): Open PS2 Loader says that a read went well even when nothing came
+#define UNITE (64 * 1024)                             // one for each piece of this size
+void sommes_charger(void);
+const u32 *fichier_sommes(const char *nom, u32 taille);        // that of its first piece; NULL: unknown, or of another version of this file
+int fichier_juste(const void *d, int n, u32 sommes);           // for disque_lire; sommes: address of that of the first piece read
+u32 fichier_somme(const void *d, int n);
+
+// After a new start of the I/O processor
+void fichiers_relancer(void);
+void fichiers_ailleurs(void);                         // the stick may have come back under another number: tries the next one
+int console(void);                                    // 0: in PCSX2
 
 // Reading a file while the game goes on, one at a time
 void fichier_demander(const char *nom);

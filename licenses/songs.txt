@@ -1,4 +1,4 @@
-SONGS SUPPLIED WITH THE TOOL
+SONG AND SOUNDS SUPPLIED WITH THE TOOL
 
 "myself theme"
 Copyright (C) 2026 kanade. All rights reserved, except for what is allowed below.
@@ -16,3 +16,14 @@ Anything else needs the agreement of kanade first: selling the song, publishing 
 another work, or changing it.
 
 The sheet of the song (theme.txt: notes and staging) is part of the program, under its license.
+
+
+The four sounds of the HOME menu of the Wii port
+Copyright (C) 2026 kanade. All rights reserved, except for what is allowed below.
+
+This covers ouvrir.wav, fermer.wav, bouger.wav and choisir.wav, in the wii/jeu/sons folder of the sources, and the same sounds in the
+Wii program and in the games the tool makes.
+
+These files are NOT under the GNU GPL either. Allowed, free of charge: to play them with the game, to show or stream that, and to pass them
+on, unmodified, together with this tool, its sources, its Wii program or a modified version of them. Anything else needs the agreement of
+kanade first. Other sounds can take their place: wii/outils/sons_maison.py puts them in the program.

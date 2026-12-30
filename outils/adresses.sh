@@ -1,5 +1,5 @@
 #!/bin/bash
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 # Addresses read on the rescue screen (photo of the TV) -> functions and lines of the program.
 #   adresses.sh 00108768 00102668 ...                        the last compiled program
 #   adresses.sh "2026-12-24 21:35" 00108768 00102668 ...     the version written at the top of the screen: if another program has been

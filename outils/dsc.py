@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Song scripts (.dsc): a sequence of 32-bit integers, a code then its parameters.
 
   python -I -X utf8 dsc.py script.dsc         prints the script

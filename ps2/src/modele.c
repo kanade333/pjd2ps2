@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "modele.h"
 #include "fichiers.h"
 #include <malloc.h>
@@ -75,20 +75,24 @@ static void deformer(Modele *m, int i, int k)
     }
 }
 
-void modele_dessiner(Modele *m, Chaine *c, const Mat4 *matrices)
+enum { VOILE = 2 };  // LotFichier.faces
+
+static void dessiner(Modele *m, Chaine *c, const Mat4 *matrices, u32 voile)
 {
     static int image;
     int texture = -1;
     image = aff_mesures.images & 1;
     for (u32 i = 0; i < m->f->n_lots; i++) {
         LotFichier *l = &m->lots[i];
+        if ((l->faces & VOILE) != voile)
+            continue;
         if ((int)l->texture != texture)
             aff_lier_texture(c, &m->textures[texture = l->texture]);
         u32 *q = (u32 *)(c->p + 1);
         ch_tag(c, DMA_CNT, 3 + 4 * l->n_matrices, 0, VIF_FLUSHE, VIF_STCYCL(1, 1));
         q[0] = q[1] = q[2] = VIF_NOP;
         q[3] = VIF_UNPACK_V4_32(1, 2);
-        q[4] = l->faces ? 0x20 : 0;
+        q[4] = l->faces & 1 ? 0x20 : 0;
         q[5] = q[6] = q[7] = 0;
         q[8] = q[9] = q[10] = VIF_NOP;
         q[11] = VIF_UNPACK_V4_32(4 * l->n_matrices, 8);
@@ -102,4 +106,17 @@ void modele_dessiner(Modele *m, Chaine *c, const Mat4 *matrices)
         }
         ch_tag(c, DMA_REF, l->qwc, vif, VIF_NOP, VIF_NOP);
     }
+}
+
+void modele_dessiner(Modele *m, Chaine *c, const Mat4 *matrices) { dessiner(m, c, matrices, 0); }
+void modele_voiles(Modele *m, Chaine *c, const Mat4 *matrices) { dessiner(m, c, matrices, VOILE); }
+
+int modele_voile(const Modele *m, float centre[3])
+{
+    for (u32 i = 0; m->f && i < m->f->n_lots; i++)
+        if (m->lots[i].faces & VOILE) {
+            memcpy(centre, DANS(m->f, m->lots[i].base, float), 12);
+            return 1;
+        }
+    return 0;
 }

@@ -1,14 +1,14 @@
 # Building, testing, understanding
 
 ## Building
-Three parts, in this order. All of it was done on Windows; the PS2 program and the conversion should also work on Linux, which was not tried.
+Four parts, in this order. All of it was done on Windows; the PS2 program and the conversion should also work on Linux, which was not tried.
 
 **1. The PS2 program.** It needs the [PS2DEV](https://github.com/ps2dev/ps2dev) kit (tested with PS2SDK 2.0.0, GCC 15.2 and `dvp-as`).
 
     export PS2DEV=/path/to/the/kit      # or a line "PS2DEV := /path/to/the/kit" in ps2/local.mk
     make -C ps2                         # -> ps2/obj/portage.elf
 
-The program displays the date of its compilation; `make -C ps2 VERSION=2.0` gives the published one, byte for byte with the same kit.
+The program displays the date of its compilation; `make -C ps2 VERSION=3.0` gives the published one, byte for byte with the same kit.
 
 On Windows, use MSYS2. The programs of the kit need its 32-bit libraries; without them, `make` only says "Error 127":
 
@@ -27,10 +27,14 @@ The scripts `ps2/*.sh` also need `python` in the `PATH` (tested with 3.14).
     pacman -S make mingw-w64-x86_64-gcc
     bash fabrique/ffmpeg/compiler.sh ffmpeg-9.1.tar.xz        # -> fabrique/obj/ffmpeg.exe
 
-**3. The Windows tool.** 64-bit Python from python.org (3.14.6, the one described in `licenses/THIRD-PARTY.txt`) and Windows are
+**3. The Wii program.** It needs devkitPPC (GCC 16.2.0) and libogc 3.2.1, from devkitPro:
+
+    DEVKITPRO=/path/to/devkitPro bash wii/compiler.sh         # -> wii/obj/jeu/sys
+
+**4. The Windows tool.** 64-bit Python from python.org (3.14.6, the one described in `licenses/THIRD-PARTY.txt`), Pillow 13.0.0 and Windows are
 enough: the C# compiler is the one that comes with Windows.
 
-    python -I -X utf8 fabrique/compiler.py                    # -> fabrique/obj/pjd2ps2.exe
+    python -I -X utf8 fabrique/compiler.py                    # -> fabrique/obj/PrimaPort.exe
 
 **Without the tool**: `python -I -X utf8 outils/convertir.py game.iso output.iso` does everything in one go, once the PS2 program is
 compiled. FFmpeg is looked for in the `PATH`, then in `fabrique/obj`. The files taken from the game go to a temporary folder, deleted at
@@ -47,14 +51,15 @@ not read.
 
 ## Checking the published exe
 The build is reproducible: the same sources and the same versions of the tools always give the same exe, byte for byte. To get the one of
-version 2.0, take the source code of that version, run the three steps of "Building", with `make -C ps2 VERSION=2.0` for the first one, then
+version 3.0, take the source code of that version, run the four steps of "Building", with `make -C ps2 VERSION=3.0` for the first one, then
 compare the sum with the one in `SHA256SUMS.txt`, on the releases page:
 
-    sha256sum fabrique/obj/pjd2ps2.exe
+    sha256sum fabrique/obj/PrimaPort.exe
 
 | Part | Tools used for the published exe |
 |---|---|
 | PS2 program | `ps2dev-windows-latest.tar.gz` from the [v2.0.0 release of PS2DEV](https://github.com/ps2dev/ps2dev/releases/tag/v2.0.0) |
+| Wii program | devkitPPC with GCC 16.2.0, libogc 3.2.1 |
 | FFmpeg | MSYS2 packages (MINGW64): GCC 16.2.0-4, binutils 2.47-3, mingw-w64 14.0.0.r426.g4564ee4b5-1 |
 | Exe | Python 3.14.6 (64-bit, python.org) and the C# compiler of Windows 11, version 14.8.10001.0 |
 
@@ -124,6 +129,8 @@ The command-line words are French:
 | `carte` | memory card |
 | `sale` | dirty |
 | `panne` | failure |
+| `coupe` | cut (the files stop answering) |
+| `hasard` | random |
 | `plante` | crash |
 | `fige` | freeze |
 | `message` | message |
@@ -155,7 +162,7 @@ And those of the scripts:
   close. `essai=jeu chanson=1 clip`: the clip as the menu "Watch clips" plays it. `prefixe=abc`: beginning of the names of the pictures.
 - `chanson=1-36 bords`: looks for the edges of the stages, which 4:3 can show. `chanson=1-36 mesure`: computing and drawing times all
   along the songs. `chanson=1-36 compter`: how much is drawn; with `capture=`, the picture shows how many times each dot is drawn.
-- `deblocage`: the rewards have to be won, as with the option "To unlock"; `presque`: all the songs already cleared but one.
+- `deblocage`: the rewards have to be won, as in a new game; `presque`: all the songs already cleared but one.
 - `essai=son`, `essai=jugement`, `essai=niveau`: checks of the sound, the timing accuracy and the editor. `essai=fichiers`: opens each
   file by its path, to be run on the ISO (`CIBLE=donnees/iso_ps2/portage.iso`) whenever a file is added.
 - `essai=jeu chambre=3.4 piece=2 objets=1.5.23.2.6`: the room, activity 3, gesture 4; items A, B, C, wall, floor (0 = none);
@@ -163,6 +170,9 @@ And those of the scripts:
   `essai=jeu generique=20`: the credits at the twentieth second. `essai=jeu chanson=1 editeur`: the level editor.
 - `carte`: uses the memory card of the test emulator. `sale`: video memory full of leftovers at startup.
   `panne=plante|fige|ecran|message`: deliberate failures, to see the rescue screen.
+- `coupe=12.2.30`: after 12 s the files stop answering for 30 s (0: for good). The number in the middle: 1 reads that lie, 2 one that lies
+  and then silence, 3 errors, 4 silence, 5 the memory card alone, 6 the card and the files together (like the virtual card of OPL), 7 the card for
+  good (see `disque.c`). `hasard=5`: losses at random, again and again.
 - `STRICT=ee`, `vu` or `lent`: a more faithful and much slower PCSX2. Run it before publishing a version: the emulator forgives
   things that a console refuses. `CLE=stick.img`: USB stick plugged in (`outils/cle_usb.py`); `depuis=mass:/PORTAGE/PORTAGE.ELF`: as if
   the program had been started from there.
@@ -170,7 +180,7 @@ And those of the scripts:
   After a change to the engine, the picture must not move.
 - The window of the tool, on an invisible desktop too (the beginning of the script lists its words):
 
-      python -I -X utf8 fabrique/essai.py fabrique/obj/pjd2ps2.exe folder dump=game.iso but=out.iso attendre=25 \
+      python -I -X utf8 fabrique/essai.py fabrique/obj/PrimaPort.exe folder dump=game.iso but=out.iso attendre=25 \
           "clic=This is a copy of my own disc, and I will keep the result to myself." clic=Create fin=300 image=end
 
 - Fewer than 250 characters of arguments: beyond that they overwrite the memory of the program.
@@ -187,9 +197,11 @@ And those of the scripts:
   `sauvegarde.c` then take those of the kit. The same when Open PS2 Loader reads the ISO from the adapter: its driver, `mx4sio`, is found in
   the memory of the IOP. Versions before October 2026 leave no SIO2MAN in memory: the driver can hold `rom0:XSIO2MAN` (one library,
   1.2), but neither `rom0:SIO2MAN` (1.1) nor the one of the kit loaded after it (two libraries, it only takes the first). The slot of the adapter is never looked at for a memory card (`manette_adaptateur`). In PCSX2, which would freeze, a USB stick stands in for the card (`console`).
-- Rescue screen (`secours.c`): a text to photograph in case of a crash, a freeze or missing files.
+- Rescue screen (`secours.c`): a text to photograph in case of a crash, a freeze or missing files. While the game starts it shows its version and
+  `Starting...`; a disc made with `disque.py output.iso discret` (`convertir.py ... discret`, the box in the window) shows nothing there, except
+  after an error, or 20 s without anything new in its log.
   `bash outils/adresses.sh 00108768 ...` gives back the functions and the lines of the last compiled program. For another version, write it
-  first, as on the screen: `bash outils/adresses.sh 1.0 00108768 ...`. `make -C ps2 VERSION=2.0` compiles a published one again; for a
+  first, as on the screen: `bash outils/adresses.sh 1.0 00108768 ...`. `make -C ps2 VERSION=3.0` compiles a published one again; for a
   dated one, keep its `portage_debug.elf`: the script says how.
 
 ## Picture
@@ -223,7 +235,30 @@ And those of the scripts:
   `fichier_chemin` (`fichiers.c`) and of `outils/disque.py` must stay the same.
 - **Above 927 MB, the image is seen as a DVD.** The BIOS then finds the program only if the path tables and the root are at
   sectors 257 to 261 (`outils/iso_ps2.py`).
+- The first twelve sectors are the PlayStation 2 logo that the console shows before a game (`outils/logo_ps2.py`). None is supplied: ours is
+  black, unless `logo=PS2_game.iso` (the box in the window) says which game of one's own to copy it from. The picture of the NTSC discs
+  has 384 dots per line, the one of the PAL discs 344: a console only shows the one of its region, the other is garbled. Each disc mixes a byte
+  of its own into it, which comes from its number, so the copy is mixed again with the byte of ours. Open PS2 Loader shows it if its
+  "PS2 Logo" setting is on and the region is right; PCSX2, without Fast Boot. `ENTIER=1` starts `tester_ps2.py` that way.
 - The edge reads 2.5 times faster than the center: music at the center, data at the edge.
+- Loading screen: one more letter of NOW LOADING every 0.15 s, by the clock (`disque_heure`) and not by the frame, for a read holds the frames back.
+  It is half a second on the PSP, where the loading takes about three times as long.
+
+### When the files stop answering (`disque.c`, `panne.c`)
+A network cable that comes out, a PC that goes to sleep, a stick that is removed, a disc that cannot be read. A read then never comes back, or it
+says that all went well and leaves what was in memory: that is what Open PS2 Loader does with a network share.
+- **All reads go through a single thread** (`fil_disque`), the only one that waits for the I/O processor: `disque_ouvrir`, `disque_lire`...
+  queue up. It tries again as long as it fails; the thread that draws takes over after 4 s of silence.
+- **`panne_passer`**: the picture stays, a window of the game says what happens, and the music stops at the point that was heard. After 20 s,
+  then less and less often, the I/O processor starts again from scratch (`relancer`): it is the only way to have Open PS2 Loader make its connection
+  again. Drivers, controller, sound and memory card come back, then the read goes on where it was. In a song, the pause window opens.
+- A wait of the main thread that depends on another thread calls `panne_guetter`; no reading between `aff_debut` and `aff_fin`.
+- **The game is never given data that does not come from the file**: `SOMMES.DAT` (made by `outils/disque.py`) holds a checksum for each 64 KB;
+  the `.mus` files hold theirs in each sector (`outils/musique.py`, `ecrire`). Without these sums (older files), nothing is checked.
+- `printf` no longer goes through the I/O processor (`journal.c`): it had to wait for the read in progress. On a console it does nothing.
+- The memory card has the same guard: after 30 s of silence a window says so, the I/O processor starts again and the save is written; after a
+  second silence, the game goes on without the card.
+- Before the first picture nothing changes: a read that fails is not tried again, and the rescue screen comes up.
 
 ## Memory and saves
 4.4 MB in the menus, 5 to 11 in play, 8 in the room and the video (out of 32). Save (`sauvegarde.c`): two files written in turn, with
@@ -231,13 +266,22 @@ a checksum; the sequence number only advances once the write has succeeded, so a
 Levels from the editor: `levelNNNa` and `levelNNNb`, in the same folder.
 
 ## What comes from the disc, and what is ours
-The disc provides the images, the dances, the stages, the scripts and the music. The rest is in the game's program, which is encrypted: it is
-deduced from the files, or it is ours. The lyrics are typed by the person (`outils/paroles.py`), or read in the program if their image holds it
-unencrypted: the tool knows no address, only the shape of the tables, and keeps nothing else from it.
+The disc provides the images, the dances, the stages, the scripts and the music. The rest is in the game's program, which is encrypted on the
+original disc. It is then left alone: what it holds is deduced from the files, or it is ours.
+
+If the image of the person holds that program unencrypted, `convertir.py` turns on the modules of `lecture/`: they have the same names as those of
+`outils/` and take their place (`chemins.choisir`). They read the texts of the menus, the names, the table of the songs, the rules, the rewards and
+the places of the pictures in the copy of that person: they say where these are, and hold some twenty numbers that its instructions contain. `lecture/programme.py` checks first that it is the program
+these places were noted in. If anything fails, the tool goes back to `outils/`. The lyrics are typed by the person, or found in that program by the
+shape of their tables (`outils/paroles.py`).
+
+In `outils/`, without that program:
 - `outils/chansons.py` deduces what goes with what in each song: from the names of the files, the number of views and of pictures its
   script asks for, its length. The few corrections made by looking at the result are listed at its beginning.
 - `outils/regles.py` (required accuracy, scoring, gauge, pace, rewards), `outils/disposition.py` (position of the images on the screen) and
   `outils/visages.py` (expressions, results scene) hold our own settings. The principle of the rules follows the game.
+- `outils/accueil.py` (texts of the menus, excerpts, order of the gallery, conditions of the costumes): ours too, except the camera of the home
+  screen, which is in a file of the disc.
 - A few facts that the files do not tell were noted while studying the game, such as which voice greets which result, or the costume of
   the guest singers.
 
@@ -252,6 +296,21 @@ picture is advanced by `picture delay`; both delays are measured in the options.
   and 256 bars at most. `editeur.c`: screen, controls, menus, live recording.
 - Chords, held notes and slide notes are additions: the first parameter of `NOTE` is the type (4 and 5 = slide notes) | held duration
   in ms << 8; the notes at the same instant form a chord. Their drawings and their sounds are made by `outils/ajouts.py`.
+
+## Custom DLCs
+The levels made with the editor of the PSP game, as the console saved them: a folder `ULJM05472EDITnn` with `PARAM.SFO` and `SECURE.BIN`, and the MP3 that the
+player gave.
+- `python -I -X utf8 outils/dlc.py lire folder` says what a folder, a memory card or a `.zip` holds: one line for each level, with its music and
+  its state. The window shows what it prints. A level that the console has encrypted is left alone here: the window opens it with the code of
+  `save-manager/`, and gives the readable copy.
+- `convertir.py game.iso output.iso dlc=list.txt` puts them on the disc: a text file in UTF-8, one `level<tab>music` per line, in the order of the
+  song list, 64 at most. They are checked again first: if one of them is not good any more, nothing is made. The window also writes the checksum and
+  the title that the person saw (`level<tab>music<tab>checksum<tab>title`): a level whose files have changed since then is refused too.
+  A fifth field, if there is one, is the title to show in the game instead of its own: the name given in Tools or, for the Wii, the English title of an
+  official level (`fabrique/Titres.cs`).
+- `outils/niveaux.py` makes each one a song of the game, with a single level: numbers 117 to 180, files `per17` to `per80`. Its script, title, outfit,
+  stages and dances come from the level, the rest from the game.
+- Their records follow the level itself (the checksum of its `SECURE.BIN`), not its place in the list.
 
 ## Credits (`generique.c`)
 A walk under scrolling names: walk, run (Square), jump three times (Cross), leave on one side and come back from the other.
@@ -303,6 +362,7 @@ handles the character (body, head, face, shadow) for the clips (`pv.c`), the roo
 | `nom` | name |
 | `outils` | tools |
 | `ouvrir`, `fermer` | open, close |
+| `panne` | failure (the files stop answering) |
 | `paquet` | pack, packet |
 | `partie` | play (a song being played) |
 | `peau` | skin |
@@ -310,8 +370,10 @@ handles the character (body, head, face, shadow) for the clips (`pv.c`), the roo
 | `planche` | sheet (sprite sheet) |
 | `progres` | progress |
 | `regles` | rules |
+| `relancer` | start again |
 | `sauvegarde` | save |
 | `secours` | rescue |
+| `somme` | checksum |
 | `son` | sound |
 | `valider` | check |
 | `visage` | face |

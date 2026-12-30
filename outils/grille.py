@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """The grid of the level editor: start of each bar of a song, and strength of the music at each step.
 
   python -I -X utf8 grille.py [numbers]     summary (songs 1 to 36)
@@ -9,6 +9,7 @@ and one byte per sixteenth note: bass (4 high bits), rest of the music (4 low bi
 import array
 import collections
 import math
+import operator
 import os
 import struct
 import subprocess
@@ -132,8 +133,9 @@ def energies(e):
         b = h = 0.0
         for x in e[i:i + SAUT]:
             grave += a * (x - grave)
+            x -= grave
             b += grave * grave
-            h += (x - grave) * (x - grave)
+            h += x * x
         r[0].append(math.log1p(math.sqrt(b / SAUT) / 40))
         r[1].append(math.log1p(math.sqrt(h / SAUT) / 40))
     return r
@@ -170,7 +172,12 @@ def donnees(n):
     except (OSError, subprocess.CalledProcessError):      # no ffmpeg: the bars anyway, without the strength of the music
         t = musique.entete_adx(pistes[0])
         sons = [array.array("h", bytes(2 * (t["total"] * CADENCE // t["cadence"])))]
-    e = sons[0] if len(sons) == 1 else array.array("h", (max(-32768, min(32767, a + b)) for a, b in zip(*sons)))
+    e = sons[0]
+    if len(sons) > 1:
+        e = list(map(operator.add, *sons[:2]))
+        if e and (max(e) > 32767 or min(e) < -32768):
+            e = [max(-32768, min(32767, x)) for x in e]
+        e = array.array("h", e)
     debuts, temps, seg = mesures(k, len(e) / CADENCE)
     return debuts, temps, chansons.chanson(k)["tempo"], frappes(niveaux(k)[2])[1], forces(energies(e), debuts, temps)
 

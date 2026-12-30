@@ -1,6 +1,7 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "secours.h"
 #include "nom.h"
+#include "disque.h"
 #include "fichiers.h"
 #include <debug.h>
 #include <kernel.h>
@@ -10,6 +11,7 @@
 #include <tamtypes.h>
 
 #define PATIENCE 8   // seconds of startup before showing the log
+#define DISCRETE 20  // seconds without anything new in the log, when nothing has been shown yet
 #define FIGE 30      // seconds without a frame before saying that the game is frozen
 
 // Filled in by secours_entree at the time of the crash
@@ -21,6 +23,10 @@ u8 secours_pile[8192] __attribute__((aligned(64), used));
 
 extern void secours_entree(void);
 extern u8 _ftext[], _etext[];
+
+// outils/disque.py writes 1 there when it makes a disc that starts without any text: the text is then only for what goes wrong
+static const volatile char marque[] __attribute__((used)) = "start-up text hidden: 0";
+static int discret(void) { return marque[sizeof marque - 2] == '1'; }
 
 static char notes[10][88];
 static int n_notes, veilleur;
@@ -92,7 +98,7 @@ __attribute__((used)) void secours_plantage(void)
 static int retour_image(int cause)
 {
     (void)cause;
-    if (++attente == 60 * (demarre ? FIGE : PATIENCE))
+    if (++attente == 60 * (demarre ? FIGE : discret() ? DISCRETE : PATIENCE))
         iWakeupThread(veilleur);
     ExitHandler();
     return 0;
@@ -105,7 +111,11 @@ static void veiller(void *a)
         SleepThread();
         if (demarre)
             ouvrir("The game is stuck. Please take a photo of this screen.");
+        else if (discret())
+            ouvrir("Starting...");
         journal();
+        if (demarre && disque_silence())
+            scr_printf("\n   no answer for %d s: %s\n", disque_silence() / 60, disque_attendu());
         montre = 1;
         if (demarre)
             printf("ERROR: game frozen\n");
@@ -125,7 +135,10 @@ void secours_init(void)
 
 void secours_veiller(void)
 {
-    ouvrir("Starting...");
+    if (discret())
+        init_scr();              // the same picture, empty
+    else
+        ouvrir("Starting...");
     ChangeThreadPriority(GetThreadId(), 64);  // the program starts with the highest one
     veilleur = fil_lancer(veiller, 2);
     AddIntcHandler(INTC_VBLANK_E, retour_image, 0);
@@ -139,6 +152,8 @@ void secours_note(const char *format, ...)
     vsnprintf(notes[n_notes % 10], sizeof notes[0], format, l);
     va_end(l);
     n_notes++;
+    if (!demarre && discret() && !montre)
+        attente = 0;             // it moves on
     if (montre && !demarre)
         scr_printf("   %s\n", notes[(n_notes - 1) % 10]);
 }

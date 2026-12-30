@@ -1,11 +1,17 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Metronome for the delay settings: one beat at 1 s, then every 0.5 s. Made here, nothing comes from the game.
 
   python -I -X utf8 metronome.py output.mus
 """
 import math
+import os
 import struct
 import sys
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+if ICI not in sys.path:
+    sys.path.insert(0, ICI)
+import musique
 
 CADENCE, VOIES, C1, C2 = 44100, 2, 7334, -3284
 BLOCS = 2048 // (18 * VOIES)
@@ -46,12 +52,7 @@ def fabriquer(sortie, battements=48):
         for i in range(1500):
             x[CADENCE // 2 * b + i] = int(14000 * math.exp(-i / 300) * math.sin(2 * math.pi * f * i / CADENCE))
     blocs = adx(x)
-    secteurs = len(blocs) // BLOCS
-    tete = struct.pack("<4s7i", b"MUS1", VOIES, CADENCE, total, TRAMES, secteurs, C1, C2).ljust(2048, b"\0")
-    with open(sortie, "wb") as f:
-        f.write(tete)
-        for s in range(secteurs):
-            f.write(b"".join(b * VOIES for b in blocs[s * BLOCS:(s + 1) * BLOCS]).ljust(2048, b"\0"))
+    musique.ecrire(sortie, VOIES, CADENCE, total, TRAMES, C1, C2, [b"".join(b * VOIES for b in blocs[i:i + BLOCS]) for i in range(0, len(blocs), BLOCS)])
 
 
 if __name__ == "__main__":

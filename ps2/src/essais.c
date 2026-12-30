@@ -1,7 +1,8 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Automatic tests, started by arguments (essai=...). Nothing here is used by the game.
 #include "affichage.h"
 #include "chambre.h"
+#include "disque.h"
 #include "editeur.h"
 #include "fichiers.h"
 #include "jeu.h"
@@ -9,7 +10,9 @@
 #include "menu.h"
 #include "notes.h"
 #include "options.h"
+#include "panne.h"
 #include "partie.h"
+#include "progres.h"
 #include "pv.h"
 #include "records.h"
 #include "sauvegarde.h"
@@ -106,10 +109,24 @@ static void essai_accords(void)
         {"held chord, half released", 2, {0, 3}, 600, {{0, 700, PAD_TRIANGLE}, {0, 300, PAD_SQUARE}}, "COOL 470"},
         {"held slide", 1, {GLISSE_D}, 600, {{0, 700, PAD_RIGHT}}, "COOL 380"},
         {"held, never pressed", 1, {1}, 600, {{0, 0, 0}}, "WORST 0"},
+        {"Up on a triangle", 1, {0}, 0, {{0, 50, PAD_UP}}, "COOL 0"},
+        {"Down on a triangle", 1, {0}, 0, {{0, 50, PAD_DOWN}}, "COOL wrong 0"},
+        {"chord, direction and button", 2, {0, 1}, 0, {{0, 50, PAD_UP}, {10, 50, PAD_CIRCLE}}, "COOL 0"},
+        {"Left on square + slide left", 2, {3, GLISSE_G}, 0, {{0, 50, PAD_LEFT}}, "WORST 0"},
+        {"square + slide left", 2, {3, GLISSE_G}, 0, {{0, 50, PAD_LEFT | PAD_SQUARE}}, "COOL 0"},
+        {"Left on square + slide right", 2, {3, GLISSE_D}, 0, {{0, 50, PAD_LEFT | PAD_R1}}, "COOL 0"},
+        {"held, from the button to Right", 1, {1}, 600, {{0, 300, PAD_CIRCLE}, {250, 700, PAD_RIGHT}}, "COOL 380"},
         {"held chord, wrong button", 2, {0, 3}, 600, {{0, 700, PAD_CROSS}}, "COOL wrong 0"},
+        {"D-pad off, Up on a triangle", 1, {0}, 0, {{0, 50, PAD_UP}}, "WORST 0"},
+        {"D-pad off, Up then the circle", 1, {1}, 0, {{-50, 0, PAD_UP}, {0, 50, PAD_CIRCLE}}, "COOL 0"},
+        {"D-pad off, slide, L2", 1, {GLISSE_G}, 0, {{0, 50, PAD_L2}}, "COOL 0"},
     };
     int bons = 0, n = sizeof CAS / sizeof *CAS;
     for (int i = 0; i < n; i++) {
+        if (!i || i == n - 3) {       // the last three: as in a new game
+            supplement.croix = !i;
+            options_appliquer();
+        }
         int code = AUCUN, points = 0, maximum = 0;
         u16 avant = 0;
         char r[32];
@@ -138,11 +155,11 @@ static void essai_accords(void)
 // Draws and saves given instants: "24,63.5,..." -> cap_00.brut, cap_01.brut... next to the program
 static int capturer(const char *liste, int numero)
 {
-    for (char *p = (char *)liste; *p;) {
-        float t = strtof(p, &p);
+    for (char *p = (char *)liste, *q; *p; p = *q == ',' ? q + 1 : q) {
+        float t = strtof(p, &q);
         char nom[64];
-        if (*p == ',')
-            p++;
+        if (q == p)     // not a number
+            break;
         partie_avancer((s32)(t * SECONDE), 0, 0);
         if (nu) {
             partie_vue(aff_debut(0, 0, 0), 0);
@@ -268,6 +285,48 @@ static void mesurer(int chanson)
     printf("\n");
 }
 
+// Along a song, ten pictures per second: the moments when the triangles thrown away as on the PSP change the picture
+static void portee(int chanson)
+{
+    s32 debut = -1, fin = 0, quand = 0;
+    int pire = 0;
+    for (s32 t = 0; t < 260 * SECONDE; t += SECONDE / 10) {
+        int points = 0, reste = !partie.finie;
+        if (reste) {
+            partie_avancer(t, 0, 0);
+            partie_image();
+            if (scene_mesures.jetes) {
+                u32 *a = (u32 *)aff_lire();
+                scene_garder = 1;
+                partie_image();
+                scene_garder = 0;
+                u32 *b = (u32 *)aff_lire();
+                for (int i = 0; i < LARGEUR * HAUTEUR; i++)
+                    for (int k = 0; k < 24; k += 8)
+                        if (abs((int)(a[i] >> k & 255) - (int)(b[i] >> k & 255)) > 6) {
+                            points++;
+                            break;
+                        }
+                free(a);
+                free(b);
+            }
+        }
+        if (points > 30) {
+            debut = debut < 0 ? t : debut;
+            fin = t;
+            if (points > pire)
+                pire = points, quand = t;
+        } else if (debut >= 0) {
+            printf("PORTAGE: reach %02d | %5.1f to %5.1f s | %d dots at %.1f s\n", chanson, (double)debut / SECONDE, (double)fin / SECONDE, pire, (double)quand / SECONDE);
+            debut = -1;
+            pire = 0;
+        }
+        if (!reste)
+            break;
+    }
+    printf("PORTAGE: reach %02d done\n", chanson);
+}
+
 // GS load all along a song, two frames per second: pixels drawn, in full screens (0.24 ms each at best on
 // the console), and textures copied (0.85 ms per MB at best)
 static void remplir(int chanson)
@@ -327,7 +386,7 @@ static void suivre(int image, int fin)
 }
 
 // Runs the game frame by frame with a controller script written in advance: touches=0.5:START,2-2.5:BAS,6x12:ROND (twelve times,
-// every 0.5 s); capture=instants. The argument line must not exceed 250 characters.
+// every 0.5 s); capture=instants, 4-5.5 for one frame out of two. The argument line must not exceed 250 characters.
 // fin: in real time with sound, up to that instant; 0: silent, as fast as possible
 static int robot;  // the notes are played by the simulated controller, as a player would: press, hold, release
 
@@ -364,11 +423,15 @@ static void derouler(const char *touches, const char *captures, int chanson, int
     jeu_debut(chanson, niveau);
     for (int i = 1; fin ? i <= (int)(fin * 60) : captures && *captures; i++) {
         Manette m = {1};
+        if (panne_en_jeu())
+            jeu_reprendre();
+        if (disque_coupe_hasard && jeu_etat() == J_PAUSE && i % 64 == 0)
+            m.boutons = PAD_CIRCLE;
         for (int k = 0; k < n; k++)
             if (i >= t[k].de && i <= t[k].a)
                 m.boutons |= t[k].bouton;
         if (robot && jeu_etat() == J_PARTIE)
-            m.boutons |= (notes_demonstration(jeu_temps() + SECONDE / 60, 0) | notes_a_tenir()) & ~(PAD_LEFT | PAD_L2 | PAD_RIGHT | PAD_R2);
+            m.boutons |= (notes_demonstration(jeu_temps() + SECONDE / 60, 0) | notes_a_tenir()) & ~(PAD_LEFT | PAD_L2 | PAD_RIGHT | PAD_R2 | PAD_UP | PAD_DOWN);
         m.appuis = m.boutons & ~avant;
         avant = m.boutons;
         jeu_avancer(&m);
@@ -382,9 +445,11 @@ static void derouler(const char *touches, const char *captures, int chanson, int
             continue;
         }
         char *suite;
-        if (i < (int)(strtof(captures, &suite) * 60))
+        int de = (int)(strtof(captures, &suite) * 60), a = *suite == '-' ? (int)(strtof(suite + 1, &suite) * 60) : de;
+        if (i < de || (i - de) & 1)
             continue;
-        captures = *suite ? suite + 1 : suite;
+        if (i + 2 > a)
+            captures = *suite ? suite + 1 : suite;
         char nom[64];
         jeu_image();
         aff_attendre();
@@ -433,18 +498,18 @@ static void ouvrir_un(const char *modele, int k)
 static void essai_fichiers(void)
 {
     static const struct { const char *nom; int de, a; } LISTE[] = {
-        {"commun.pak", 0, 0}, {"chambre.pak", 0, 0}, {"galerie.pak", 0, 0}, {"credits.pak", 0, 0}, {"intro.m2v", 0, 0}, {"intro.mus", 0, 0},
+        {"commun.pak", 0, 0}, {"sommes.dat", 0, 0}, {"accueil.pak", 0, 0}, {"logos.pak", 0, 0}, {"tunnel.scn", 0, 0}, {"titre%d.scn", 1, 5}, {"chambre.pak", 0, 0}, {"galerie.pak", 0, 0}, {"credits.pak", 0, 0}, {"intro.m2v", 0, 0}, {"intro.mus", 0, 0},
         {"att%02d.pln", 0, 58}, {"gal%03d.pln", 0, 136},
-        {"bgm%02d.mus", 0, 38}, {"bgm%02d.mus", 40, 54}, {"ch%02d.pak", 1, 36}, {"c1_%02d.dan", 1, 36}, {"c2_%02d.dan", 1, 36},
+        {"bgm%02d.mus", 0, 38}, {"bgm%02d.mus", 40, 57}, {"ch%02d.pak", 1, 36}, {"c1_%02d.dan", 1, 36}, {"c2_%02d.dan", 1, 36},
         {"cost%02d.pak", 0, 52}, {"acte%d.pak", 0, 9}, {"piece%d.scn", 0, 9}, {"obj%03d.scn", 0, 111},
         {"danses.dan", 0, 0}, {"danses%d.dan", 0, 2}, {"dec%02d.scn", 0, 31}};      // these three: for the added songs
     int ajoutees = 0;
-    for (int k = 1; k <= N_PERSO; k++)
+    for (int k = 1; k <= N_PERSO + N_DLC; k++)
         ajoutees += menu_chanson(PERSO + k)->numero == PERSO + k;
     for (u32 i = 0; i < sizeof LISTE / sizeof *LISTE - (ajoutees ? 0 : 3); i++)
         for (int k = LISTE[i].de; k <= LISTE[i].a; k++)
             ouvrir_un(LISTE[i].nom, k);
-    for (int k = 1; k <= N_PERSO; k++)
+    for (int k = 1; k <= N_PERSO + N_DLC; k++)
         if (menu_chanson(PERSO + k)->numero == PERSO + k) {
             ouvrir_un("per%02d.pak", k);
             ouvrir_un("per%02d.mus", k);
@@ -459,7 +524,7 @@ static void essai_visages(const char *lequel)
     int seul = *lequel == '=';
     for (int i = 0; seul && i < 5 && *lequel; i++)
         v[i] = strtol(lequel + 1, (char **)&lequel, 10);
-    if (!paquet_charger(PAQUET_COSTUME, "cost00.pak") || !pv_mannequin(1)) {
+    if (!paquet_charger(PAQUET_COSTUME, "cost00.pak") || !pv_flotter(1)) {
         printf("ERROR: costume\n");
         return;
     }
@@ -468,10 +533,7 @@ static void essai_visages(const char *lequel)
         v[0] = e;
         for (int i = 0; i < 4; i++) {
             Chaine *c = aff_debut(150, 160, 175);
-            if (i)
-                pv_portrait(c, SECONDE, v);
-            else
-                pv_mannequin_dessiner(c, SECONDE, 0);
+            pv_portrait(c, SECONDE, v);
             aff_fin();
         }
         aff_attendre();
@@ -486,7 +548,7 @@ static void essai_visages(const char *lequel)
 // chanson=3 or chanson=1-36, niveau=0-2, auto (no mistakes) or auto2 (with errors), capture=instants
 int essais(int argc, char **argv)
 {
-    int de = 1, a = 0, niveau = 1, numero = 0, chercher_bords = 0, mesure = 0, jeu = 0;
+    int de = 1, a = 0, niveau = 1, numero = 0, chercher_bords = 0, mesure = 0, jeu = 0, entiers = 0;
     const char *liste = NULL, *touches = NULL;
     int presque = 0;
     float fin = 0;
@@ -516,6 +578,14 @@ int essais(int argc, char **argv)
             printf("PORTAGE: DONE\n");
             return 1;
         }
+        if (!strncmp(argv[i], "coupe=", 6)) {  // coupe=12.2.30: the storage is lost 12 s from now, in the second way (disque.c), for 30 s
+            char *p;
+            disque_coupe = disque_heure / 60.0f + strtol(argv[i] + 6, &p, 10);
+            disque_coupe_genre = *p == '.' ? strtol(p + 1, &p, 10) : 1;
+            disque_retour = *p == '.' ? atoi(p + 1) : 0;
+        }
+        if (!strncmp(argv[i], "hasard=", 7))   // it is lost again and again
+            disque_coupe_hasard = atoi(argv[i] + 7);
         if (!strncmp(argv[i], "panne=", 6))
             panne(argv[i] + 6);
         if (!strncmp(argv[i], "chanson=", 8)) {
@@ -531,12 +601,18 @@ int essais(int argc, char **argv)
             liste = argv[i] + 8;
         else if (!strcmp(argv[i], "robot"))
             robot = 1;
+        else if (!strcmp(argv[i], "cale"))
+            partie_cale = 1;
         else if (!strcmp(argv[i], "nu"))
             nu = 1;
         else if (!strcmp(argv[i], "bords"))
             chercher_bords = 1;
         else if (!strcmp(argv[i], "mesure"))
             mesure = 1;
+        else if (!strcmp(argv[i], "portee"))
+            mesure = 2;
+        else if (!strcmp(argv[i], "entiers"))  // the triangles the PSP throws away are kept
+            entiers = 1;
         else if (!strcmp(argv[i], "compter"))
             aff_compter = 1;
         else if (!strcmp(argv[i], "essai=jeu"))
@@ -577,8 +653,14 @@ int essais(int argc, char **argv)
             jeu = 1, jeu_essai.editeur = argv[i][7] ? atoi(argv[i] + 8) : 1;
         else if (!strcmp(argv[i], "clip"))
             jeu = jeu_essai.clip = 1;
+        else if (!strcmp(argv[i], "logos"))
+            jeu = jeu_essai.logos = 1;
+        else if (!strncmp(argv[i], "accueil=", 8))
+            jeu = 1, jeu_essai.accueil = atoi(argv[i] + 8) + 1;
         else if (!strcmp(argv[i], "deblocage"))
             jeu_essai.deblocage = 1;
+        else if (!strcmp(argv[i], "merite"))
+            jeu_essai.merite = 1;
         else if (!strncmp(argv[i], "prefixe=", 8))
             prefixe = argv[i] + 8;
         else if (!strncmp(argv[i], "rang=", 5))
@@ -588,7 +670,7 @@ int essais(int argc, char **argv)
     }
     for (int k = 1; presque && k <= N_CHANSONS; k++)
         if (k != de)
-            records_noter(&records_de(k)[1], 1000, 10, 2);
+            records_noter(records_place(k, 1), 1000, 10, 2);
     options_appliquer();
     if (jeu) {
         derouler(touches, liste, a ? de : 0, niveau, fin);
@@ -597,6 +679,7 @@ int essais(int argc, char **argv)
     }
     if (!liste && !chercher_bords && !mesure && !aff_compter)
         return 0;
+    progres_tout();                          // costume= must be allowed
     for (int k = de; k <= (a ? a : de); k++) {
         u32 depart = cycles();
         if (!partie_charger(k, niveau, menu_costume(k))) {
@@ -604,8 +687,11 @@ int essais(int argc, char **argv)
             continue;
         }
         printf("PORTAGE: song %d loaded in %u ms, memory used %d KB\n", k, (unsigned)(cycles() - depart) / 294912, (int)mallinfo().uordblks / 1024);
+        scene_garder |= entiers;
         if (chercher_bords)
             bords(k);
+        else if (mesure == 2)
+            portee(k);
         else if (mesure)
             mesurer(k);
         else if (aff_compter && !liste)

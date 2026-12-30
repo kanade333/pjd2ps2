@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Original song scripts (.dsc), read as they are: a code, then its parameters.
 // Command names from the DIVA games community (see Project DS, by Hydr8gon: https://github.com/Hydr8gon/Project-DS).
 #pragma once

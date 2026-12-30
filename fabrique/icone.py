@@ -1,5 +1,5 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
-"""Icon of the tool: a half-burned disc, under a lamp. Entirely computed here.
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
+"""Icon of the tool: 01, in turquoise on white. Two plain digits computed here: no font, no picture.
 
   python -I -X utf8 icone.py output.ico
 """
@@ -8,34 +8,29 @@ import struct
 import sys
 
 TAILLES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+BLANC, TURQUOISE = (255, 255, 255), (22, 176, 167)
+
+
+def boite(x, y, l, h, r):
+    """Distance to a rounded rectangle, half sizes l and h; below 0 inside"""
+    a, b = abs(x) - l + r, abs(y) - h + r
+    return math.hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - r
+
+
+def trait(x, y, a, b, c, d, large):
+    """Distance to a straight stroke from (a, b) to (c, d)"""
+    t = max(0, min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)))
+    return math.hypot(x - a - t * (c - a), y - b - t * (d - b)) - large
 
 
 def point(x, y):
-    """Color and opacity at (x, y), center 0, disc radius 1"""
-    r = math.hypot(x, y)
-    if r > 1:
-        return 0, 0, 0, max(0, min(.35, (1.09 - r) * 3)) if y > 0 else 0
-    a = math.atan2(y, x)
-    if r < .16:
-        return 34, 24, 58, 1
-    if r < .36:
-        return 222, 214, 238, 1
-    clair = .5 - .35 * (x * .5 + y * .85)
-    if r < .70:
-        c = [90 + 90 * clair, 34 + 40 * clair, 96 + 50 * clair]
-    elif r < .755:
-        return 255, 214, 130, 1
-    else:
-        c = [120 + 110 * clair, 112 + 108 * clair, 146 + 100 * clair]
-    for centre, force in ((-2.2, .75), (.94, .75), (-.7, .3), (2.45, .3)):      # reflections
-        u = (a - centre + math.pi) % (2 * math.pi) - math.pi
-        if abs(u) < .42:
-            f = force * (1 - (u / .42) ** 2)
-            t = [.62 + .38 * math.cos(2 * math.pi * ((u + .42) / .84 * .82 - i / 3)) for i in range(3)]
-            c = [v + (255 * w - v) * f for v, w in zip(c, t)]
-    if r > .965:
-        c = [v + (255 - v) * .5 for v in c]
-    return *c, 1
+    """Color and opacity at (x, y), from -1 to 1"""
+    fond = boite(x, y, .97, .97, .34)
+    if fond > 0:
+        return 0, 0, 0, 0
+    zero = abs(boite(x + .33, y, .27, .47, .27)) - .105
+    un = min(trait(x, y, .56, -.47, .56, .47, .105), trait(x, y, .56, -.47, .30, -.24, .105))
+    return *(TURQUOISE if min(zero, un) < 0 or fond > -.07 else BLANC), 1
 
 
 def image(n):
@@ -45,7 +40,7 @@ def image(n):
         for x in range(n):
             s = [0, 0, 0, 0]
             for k in range(f * f):
-                *c, a = point(((x + (k % f + .5) / f) / n * 2 - 1) * 1.08, ((y + (k // f + .5) / f) / n * 2 - 1) * 1.08)
+                *c, a = point(((x + (k % f + .5) / f) / n * 2 - 1), ((y + (k // f + .5) / f) / n * 2 - 1))
                 s = [s[i] + c[i] * a for i in range(3)] + [s[3] + a]
             a = s[3]
             px.append(bytes([*(min(255, round(s[i] / a)) if a else 0 for i in (2, 1, 0)), round(255 * a / f / f)]))

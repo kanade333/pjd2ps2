@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // View + projection, down to the coordinates of the microcode (the 4096 x 4096 area of the GS goes from -1 to 1).
 // fov: horizontal angle, in radians. The visible width is always that of the
 // original game; on a 4:3 screen you therefore see higher and lower.

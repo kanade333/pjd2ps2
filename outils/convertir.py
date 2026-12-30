@@ -1,15 +1,23 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """From a person's disc image to their PS2 ISO, in one go. This is what the fabrique/ window runs; it also works by hand:
 
-  python -I -X utf8 convertir.py game.iso output.iso [travail=folder] [programme=portage.elf] [processus=N] [verifier | verifiee]
+  python -I -X utf8 convertir.py game.iso output.iso [travail=folder] [programme=portage.elf] [processus=N] [discret] [logo=PS2_game.iso] [dlc=list.txt]
+                                                     [verifier | verifiee]
 
-Only files that the disc lets anyone read are used: its title sheet (PARAM.SFO), its three archives, its intro video and its icon.
-Its program is encrypted there, and left alone. If this image holds it in the clear, the lyrics are read in it, and nothing else (paroles.py).
+Only files that the disc lets anyone read are used: its title sheet (PARAM.SFO), its three archives, its intro video, its icon and its two pictures.
+Its program is encrypted there, and left alone: the menus then have texts and settings of ours. If this image holds it in the clear, the texts of
+the menus, the settings and the lyrics are read in it (lecture/, paroles.py). Nothing is decrypted here.
 
 Writes one line per event, fields separated by tabs:
   etape   controle | lecture | donnees | disque     progress (0 to 1)
+  debut   name                a worker process starts making this piece...
+  fait    name      seconds   ... and is done with it
+  rate    name      seconds   ... or could not make it
+  note    text                for the log of the window
   bon     exacte | autre                 (is the image that of the disc, byte for byte?)
+  logo    NTSC | PAL                     (with logo= and verifier: only this check is made)
   erreur  code      detail               (each code has its sentence in fabrique/Textes.cs; "inattendue": the tool failed, not the image)
+  niveaux number                         (with dlc= only, just before "fini": how many levels of the PSP's editor are on the disc)
   fini    path      bytes     [sans_intro]     (FFmpeg could not be used: the game does without its intro video)
 verifier    stops after the check
 verifiee    it has just been done: skip it ("verifiee=exacte" if it said so)
@@ -17,46 +25,65 @@ travail     folder for the files taken from the game and the converted ones, 3 G
             go to a temporary folder, deleted at the end
 programme   the PS2 program, already compiled; ps2/obj/portage.elf by default
 processus   how many files are converted at the same time, 61 at most
+discret     the game starts without any text on the screen, unless something goes wrong
+logo        the PlayStation 2 logo comes before the game, copied from the image of a PS2 game of one's own (logo_ps2.py)
+dlc         levels made with the editor of the PSP game ("Custom DLC", dlc.py), added at the end of the song list: a text file in UTF-8, one
+            "level<tab>music" per line, in the order of the menu, followed by "<tab>digest<tab>title" when it has to be the one that was seen before.
+            If one of them is not good any more, nothing is made: erreur dlc "title: reason"
 
 Until it is complete, the disc is called output.iso.partiel. In the meantime travail/partiel.txt contains its path: whoever stops this script
 by force (fabrique/Travail.cs) then knows what to delete.
 """
 import contextlib
 import io
+import multiprocessing
 import os
 import struct
 import sys
 import tempfile
+import threading
+import time
 import traceback
 import zlib
-from concurrent.futures import BrokenExecutor
+from concurrent.futures import BrokenExecutor, ProcessPoolExecutor
 
 JEU, VERSION = "ULJM-05472", "1.01"
 OCTETS, EMPREINTE = 1402929152, "098758b6d50c584b874e032b15e5b68aa97e5a16"      # SHA-1 of the disc image (redump.org)
 AUTRES = True                      # also proceed with an image of the same game that is not exactly that of the disc, after saying so
 ARCHIVES = ["DivaDataList", "DivaScriptList", "DivaSoundList"]
 SEULS = ["PSP_GAME/ICON0.PNG", "PSP_GAME/USRDIR/media/movie/Opening.pmf"]
+IMAGES = ["PSP_GAME/PIC1.PNG", "PSP_GAME/PIC0.PNG"]        # for the cover; the port does without them
 PROGRAMME = ["PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/SYSDIR/BOOT.BIN"]
-PARTS = {"lecture": .12, "donnees": .76, "disque": .12}   # of the total time, roughly
+LUS = "accueil chansons costumes editeur generique noms tables".split()      # the modules that lecture/ has too
+PARTS = {"lecture": .1, "donnees": .7, "disque": .2}   # of the total time, measured, roughly
 
 
 class Refus(Exception):
     """What the person can do something about: code, detail"""
 
 
+ECRAN, VERROU = sys.stdout, threading.Lock()     # kept here: donnees() silences the scripts it calls
+
+
 def dire(*champs):
-    if sys.stdout:
-        print(*(str(x).translate({9: " ", 10: " ", 13: " "}) for x in champs), sep="\t", flush=True)
+    if ECRAN:
+        with VERROU:
+            print("\t".join(str(x).translate({9: " ", 10: " ", 13: " "}) for x in champs), file=ECRAN, flush=True)
 
 
 class Avance:
-    """Progress of a step, written every two hundredths"""
+    """Progress of a step, written every half hundredth"""
     def __init__(self, etape, total):
-        self.etape, self.total, self.faits, self.dit = etape, max(1, total), 0, -1
+        self.etape, self.total, self.faits, self.dit, self.verrou = etape, max(1, total), 0, -1, threading.RLock()
+        self(0)
 
     def __call__(self, n=1):
+        with self.verrou:                       # pieces can end in another thread
+            self.avancer(n)
+
+    def avancer(self, n):
         self.faits += n
-        p = int(50 * self.faits / self.total)
+        p = int(200 * self.faits / self.total)
         if p != self.dit:
             self.dit = p
             debut, part = 0, 1                  # the check is counted separately
@@ -213,8 +240,11 @@ def extraire(image, fichiers, lire):
     except (ValueError, MemoryError) as e:      # out of memory: the image announces absurd sizes
         raise Refus("abime", repr(e)) from e
     for c in PROGRAMME:
-        with contextlib.suppress(Refus, KeyError, MemoryError):     # damaged or missing: the game does without lyrics
+        with contextlib.suppress(OSError):      # that of another image, in a kept folder
+            os.remove(os.path.join(chemins.ISO, *c.split("/")))
+        with contextlib.suppress(Refus, KeyError, MemoryError):     # damaged or missing: the game does without it
             garder(c)
+    menus()
     import paroles                              # not before: it needs the lists of the archives
     if os.path.isdir(chemins.PAROLES):
         with contextlib.suppress(OSError):      # a folder that nobody can write to
@@ -222,9 +252,84 @@ def extraire(image, fichiers, lire):
     print(*paroles.bilan(), sep="\n", file=sys.stderr)
 
 
+def menus():
+    """The texts of the menus, the settings and the names: those of the program of the image if it can be read as it is, and if it is the one that
+    the modules of lecture/ know. Otherwise those of outils/, which are ours. The processes to come do the same (chemins.choisir)"""
+    import importlib
+    import chemins
+    avant, essai = set(sys.modules), os.path.join(chemins.TRAVAIL, "essai.dat")
+    chemins.choisir(True)
+    try:
+        for nom in ["programme", *LUS]:
+            importlib.import_module(nom)
+        for nom in ("tables", "accueil"):       # they read nearly everything
+            sys.modules[nom].fichier(essai)
+        source = "read in the program of the image"
+    except Exception as e:
+        if not isinstance(e, (LookupError, ModuleNotFoundError)):
+            traceback.print_exc()
+        for nom in set(sys.modules) - avant:
+            del sys.modules[nom]
+        chemins.choisir(False)
+        source = "ours, the program of this image cannot be read"
+    if os.path.exists(essai):
+        os.remove(essai)
+    if not os.path.exists(chemins.MENUS) or open(chemins.MENUS, encoding="utf-8").read() != source:
+        with open(chemins.MENUS, "w", encoding="utf-8") as f:
+            f.write(source)                     # fabriquer.py makes again what is older than this file
+    dire("note", "Texts of the menus, names and rules: " + source)
+
+
 def silence():
-    """In the worker processes: nothing to print, and make way for other programs"""
+    """In the worker processes: nothing to print"""
     sys.stdout = open(os.devnull, "w", encoding="utf-8")
+
+
+FIL = None                  # in a worker process: where it says what it is doing
+
+
+def embaucher(fil, debut, *a):
+    global FIL
+    FIL = fil
+    debut(*a)
+
+
+def piece(nom, fonction, *a):
+    t, fin = time.perf_counter(), "rate"
+    FIL.put(("debut", nom))
+    try:
+        r = fonction(*a)
+        fin = "fait"
+        return r
+    finally:
+        FIL.put((fin, nom, f"{time.perf_counter() - t:.1f}"))
+
+
+class Equipe(ProcessPoolExecutor):
+    """Worker processes that say which piece they are making, and how long it took. debut(*a): run first in each of them"""
+    def __init__(self, processus, debut, *a):
+        self.fil = multiprocessing.get_context("spawn").SimpleQueue()
+        super().__init__(processus, multiprocessing.get_context("spawn"), embaucher, (self.fil, debut, *a))
+        self.oreille = threading.Thread(target=self.ecouter, daemon=True)
+        self.oreille.start()
+
+    def ecouter(self):
+        while x := self.fil.get():
+            dire(*x)
+
+    def nommer(self, nom, fonction, *a):
+        return self.submit(piece, nom, fonction, *a)
+
+    def shutdown(self, wait=True, **k):
+        super().shutdown(wait, **k)
+        if wait and self.oreille.is_alive():
+            self.fil.put(None)
+            self.oreille.join(5)
+
+
+def seuls():
+    """How many processes when nobody says it: one processor stays free for the rest of the computer"""
+    return max(1, min(24, (os.cpu_count() or 4) - 1))
 
 
 def plein(e):
@@ -241,38 +346,61 @@ def accident(e):
     return isinstance(e, (OSError, MemoryError, ImportError, BrokenExecutor)) and not isinstance(e, FileNotFoundError)
 
 
-def ffmpeg():
-    """Does it start, and read the added songs? The game does without it and without them, but it is better to know"""
+def marche(*a):
+    """Does FFmpeg answer something to this?"""
     import subprocess
     import chemins
+    try:
+        r = subprocess.run([chemins.FFMPEG, *a], stdin=subprocess.DEVNULL, capture_output=True, **chemins.SANS_FENETRE)
+        return not r.returncode and r.stdout
+    except OSError:
+        return False
 
-    def marche(*a):
-        try:
-            r = subprocess.run([chemins.FFMPEG, *a], stdin=subprocess.DEVNULL, capture_output=True, **chemins.SANS_FENETRE)
-            return not r.returncode and r.stdout
-        except OSError:
-            return False
+
+def entendre(son):
+    """Can it read this music?"""
+    return marche("-v", "error", "-t", "1", "-i", son, "-af", "volume=0dB", "-f", "s16le", "-")
+
+
+def ffmpeg():
+    """Does it start, and read the added songs? The game does without it and without them, but it is better to know"""
+    import chemins
     if not marche("-version"):
         print("FFmpeg could not start: no intro video, and the level editor will not know where the music is loud.", file=sys.stderr)
     sons = [f for f in os.listdir(chemins.CHANSONS) if f.endswith(".mp3")] if os.path.isdir(chemins.CHANSONS) else []
-    if not all(marche("-v", "error", "-t", "1", "-i", os.path.join(chemins.CHANSONS, f), "-af", "volume=0dB", "-f", "s16le", "-") for f in sons):
+    if not all(entendre(os.path.join(chemins.CHANSONS, f)) for f in sons):
         print("This FFmpeg cannot read the added songs: the disc is made without them.", file=sys.stderr)
         os.environ["FABRIQUE_CHANSONS"] = chemins.CHANSONS = os.path.join(chemins.TRAVAIL, "without_songs")      # a folder that does not exist
+
+
+def niveaux(liste):
+    """The levels of the person (dlc.py), checked again and put in the working folder; those of an earlier conversion leave it. -> how many"""
+    import chemins
+    import dlc
+    try:
+        n = dlc.preparer(liste, chemins.DLC)
+    except dlc.Abime as e:
+        raise Refus("dlc", str(e)) from None
+    for x in dlc.choisis():
+        if not entendre(x["musique"]):
+            raise Refus("dlc", f"{x['titre'] or 'No Title'}: FFmpeg cannot read its music")
+    if n:
+        dire("note", f"Custom DLC: {n} level{'s' * (n > 1)} to add")
+    return n
 
 
 def donnees(processus):
     import fabriquer
     sortie, sys.stdout = sys.stdout, open(os.devnull, "w", encoding="utf-8")     # the scripts report what they are doing
+    dire("note", f"{processus} files at the same time")
     try:
         a = None
 
-        def suivi(nom, faits, total):
-            nonlocal a, sortie
+        def suivi(fait, total):
+            nonlocal a
             a = a or Avance("donnees", total)
-            sys.stdout, muet = sortie, sys.stdout
-            a()
-            sys.stdout = muet
-        erreurs = fabriquer.fabriquer(fabriquer.tout(), processus, suivi, silence)
+            a(fait)
+        erreurs = fabriquer.fabriquer(fabriquer.tout(), processus, suivi, lambda n: Equipe(n, silence))
     finally:
         sys.stdout = sortie
     graves = [x for x in erreurs if not x[0].startswith("intro:")]
@@ -323,18 +451,30 @@ def reserver(sortie):
             os.remove(note)
 
 
-def disque(p, sortie, elf):
+def disque(p, sortie, elf, discret, logo):
     import shutil
     import chemins
     import disque as d
     import iso_ps2
     shutil.copyfile(elf, os.path.join(chemins.SORTIE, d.PROGRAMME))
-    liste = d.fichiers()
-    a = Avance("disque", sum(os.path.getsize(c) for _, c in liste))
+    liste = d.fichiers(discret)
+    a = Avance("disque", sum(len(c) if isinstance(c, bytes) else os.path.getsize(c) for _, c in liste))
     with vers(sortie):
-        iso_ps2.fabriquer(p.name, liste, a)
+        iso_ps2.fabriquer(p.name, liste, a, logo)
         p.close()
         os.replace(p.name, sortie)              # the ISO appears all at once, complete
+
+
+def logo_ps2(chemin):
+    """-> (picture, region)"""
+    import logo_ps2
+    try:
+        r = logo_ps2.lire(complet(chemin))
+    except OSError as e:
+        raise Refus("logo") from e
+    if not r:
+        raise Refus("logo")
+    return r
 
 
 def controler(f, image, options):
@@ -364,12 +504,21 @@ def convertir(f, image, sortie, options):
                 raise Refus("memes")
             open(sortie, "r+b").close()
             os.rename(sortie, sortie)
+    logo = logo_ps2(options["logo"])[0] if "logo" in options else None
     fichiers, lire = controler(f, image, options)
     ffmpeg()
     with reserver(sortie) as p:
+        ajoutes = niveaux(options.get("dlc"))
         extraire(image, fichiers, lire)
-        intro = donnees(int(options.get("processus", min(24, os.cpu_count() or 4))))
-        disque(p, sortie, programme)
+        intro = donnees(int(options.get("processus", seuls())))
+        disque(p, sortie, programme, "discret" in options, logo)
+    try:
+        import jaquette_ps2
+        jaquette_ps2.ecrire(*(lire(c) for c in IMAGES), sortie)
+    except Exception:                           # no Pillow, no pictures, no room: the disc is complete, only its cover is missing
+        traceback.print_exc()
+    if "dlc" in options:
+        dire("niveaux", ajoutes)
     dire("fini", sortie, os.path.getsize(sortie), *([] if intro else ["sans_intro"]))
 
 
@@ -396,11 +545,14 @@ def main():
         sys.exit(__doc__)
     jeu, sortie = map(complet, sys.argv[1:3])
     options = dict(x.partition("=")[::2] for x in sys.argv[3:])
-    if set(options) - {"travail", "programme", "processus", "verifier", "verifiee"} or options.get("processus", "1") not in map(str, range(1, 62)):
+    if set(options) - {"travail", "programme", "processus", "discret", "logo", "dlc", "verifier", "verifiee"} or options.get("processus", "1") not in map(str, range(1, 62)):
         sys.exit(__doc__)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     if options.get("travail"):
         os.environ["FABRIQUE_TRAVAIL"] = os.path.abspath(options["travail"])
+    if "verifier" in options and "logo" in options:
+        dire("logo", logo_ps2(options["logo"])[1])
+        return
     try:
         f, image = ouvrir(jeu)
         if "verifier" in options:
@@ -408,7 +560,7 @@ def main():
         elif os.environ.get("FABRIQUE_TRAVAIL"):
             convertir(f, image, sortie, options)
         else:
-            with tempfile.TemporaryDirectory(prefix="pjd2ps2_", ignore_cleanup_errors=True) as d:
+            with tempfile.TemporaryDirectory(prefix="PrimaPort_", ignore_cleanup_errors=True) as d:
                 os.environ["FABRIQUE_TRAVAIL"] = d
                 convertir(f, image, sortie, options)
     except (Refus, OSError):

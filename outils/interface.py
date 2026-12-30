@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """2D images of the interface -> .pln sheets for the PS2 (structures in ps2/src/formats.h).
 
   python -I -X utf8 interface.py planche image.png [pieces.txt] output.pln
@@ -7,6 +7,7 @@
 import functools
 import math
 import os
+import re
 import struct
 import sys
 
@@ -14,6 +15,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 if ICI not in sys.path:
     sys.path.insert(0, ICI)
 import chemins
+import dlc
 import exporter_ps2
 import png
 
@@ -41,10 +43,46 @@ def lire_decoupe(chemin):
     return r
 
 
+TEINTES = 24    # colors kept for the transparent pixels around the shapes
+
+
+def contour(l, h, px, pal):
+    """The console blends neighboring pixels when it enlarges a picture, even the transparent ones, whose color is black or white: a dark or
+    pale line around each shape. They take the color of their neighbors here -> (indices, palette)"""
+    if sum(pal[c][3] > 0 for c in set(px)) > 256 - TEINTES:
+        px, pal = exporter_ps2.reduire(b"".join(bytes(pal[c]) for c in px), 256 - TEINTES)
+    vide = bytes(pal[c][3] == 0 for c in range(len(pal))) + bytes(256 - len(pal))
+    trous = px.translate(vide)                       # 1: transparent
+    ou, rgba = [], bytearray()
+    for y in range(h):
+        rangees = [trous[l * j:l * j + l] for j in range(max(0, y - 1), min(h, y + 2))]
+        if not any(0 in r for r in rangees) or 1 not in trous[l * y:l * y + l]:
+            continue
+        proche = [min(t) for t in zip(*rangees)]     # 0: this column has something visible
+        for x in range(l):
+            if not trous[l * y + x] or all(proche[max(0, x - 1):x + 2]):
+                continue
+            v = [pal[px[l * j + i]] for j in range(max(0, y - 1), min(h, y + 2)) for i in range(max(0, x - 1), min(l, x + 2))]
+            a = sum(c[3] for c in v)
+            ou.append(l * y + x)
+            rgba += bytes([*((sum(c[k] * c[3] for c in v) + a // 2) // a for k in range(3)), 0])
+    utiles = sorted(set(px))
+    if not ou or len(utiles) + 1 > 256:
+        return px, pal
+    rang = {c: i for i, c in enumerate(utiles)}
+    ind, teintes = exporter_ps2.reduire(bytes(rgba), 256 - len(utiles))
+    r = bytearray(rang[c] for c in px)
+    for o, i in zip(ou, ind):
+        r[o] = len(utiles) + i
+    return bytes(r), [bytes(pal[c]) for c in utiles] + teintes
+
+
 def planche(image, decoupe, sortie):
     l, h, k, px, pal = png.lire_indices(image)
     if pal is None:
         px, pal = exporter_ps2.reduire(png.lire(image)[2])
+    if decoupe:
+        px, pal = contour(l, h, px, pal)
     morceaux = lire_decoupe(decoupe) if decoupe else [(0, 0, l, h)]
     haut, bas = h, 0
     for i, (x, y, dx, dy) in enumerate(morceaux):
@@ -67,10 +105,18 @@ def illustration(image, sortie):
     ecrire(sortie, 480, 272, px, pal, [(0, 0, 480, 272)])
 
 
+SIGNES = 109, "\u2665\u2122\u00a9\u00ae\u203c\u2049    \u2160\u2161\u2162\u2163\u2164\u2165\u2166\u2167\u2168\u2169"   # the row that font.txt leaves empty; in the texts of the game: \\0 to \\9, then \\a to \\j
+
+
+def signes(s):
+    """These special signs, written with a \\ in the texts of the game, as characters"""
+    return re.sub(r"\\([0-9a-j])", lambda m: SIGNES[1]["0123456789abcdefghij".index(m[1])], s)
+
+
 @functools.lru_cache(None)
 def places():
     """{character: (row, column, half-cells)} in the images of the game's font, from font.txt"""
-    r = {}
+    r = {c: (SIGNES[0], 2 * x, 2) for x, c in enumerate(SIGNES[1]) if c != " "}
     for y, ligne in enumerate(open(os.path.join(DONNEES, "font.txt"), "rb").read().split(b"\r\n")):
         x = 0
         for c, d in zip(ligne.decode("shift_jis"), ligne.decode("cp932")):   # some signs have two names: － and −, ～ and 〜...
@@ -83,7 +129,7 @@ def places():
 
 TITRE = 22           # height of a title as an image; the PS2 draws it at the height of the letters
 PIED = 16            # row where its letters stand
-TITRE_L = 385, 470   # width beyond which it is condensed: a single line; two, put end to end, which stop before the panel of the menu
+TITRE_L = 353, 340   # width beyond which it is condensed: a single line; two, put end to end. It then fills its line of the list: 194 points once drawn
 
 
 @functools.lru_cache(None)
@@ -157,6 +203,7 @@ def police(corps, sortie, liste=None, l=128):
     for c in liste or [chr(i) for i in range(32, 127)] + list(SPECIAUX) + list(autres()):
         if ZONE <= ord(c) < 0xF900:
             titres.append(c)
+            morceaux.append(c)          # its place is not known yet
             continue
         assert not liste or c in ou, f"character missing from the font: {c}"
         y, x, n = ou.get(c, (0, 0, 1))
@@ -190,7 +237,7 @@ def police(corps, sortie, liste=None, l=128):
             px[o:o + dx] = bytes(blancs + (v + 8) // 17 for v in a[y * dx:y * dx + dx])
         places_[c] = r[1], r[0], dx, TITRE
         r[1] += dx
-    morceaux += [places_.get(c, (0, 0, 1, 1)) for c in titres]
+    morceaux = [places_.get(m, (0, 0, 1, 1)) if isinstance(m, str) else m for m in morceaux]
     assert len(px) // l <= 1024, f"font too tall for the PS2: {len(morceaux)} characters"
     # the cell of the space must stay transparent
     vide = next(i for i, c in enumerate(pal) if c[3] == 0)
@@ -215,22 +262,45 @@ def nettoyer(s):
     return s
 
 
+def exacts():
+    """The texts of the menus, written with the very characters of the game"""
+    try:
+        import accueil
+    except ImportError:
+        return []
+    return accueil.tous() + ["△○×□↑→↓←"]
+
+
+LETTRES = 1900      # as many as the tallest font can hold
+
+
 @functools.lru_cache(None)
 def autres():
-    """{character: rank} of all the game's texts (titles, lyrics, costumes, items, music), if it is in the game's font"""
+    """{character: rank} of all the game's texts (titles, lyrics, costumes, items, music), if it is in the game's font. Those of the levels chosen by the
+    person come last: the texts already made with the ranks of the others stay good"""
     import chambre
     import chansons
     import costumes
     r = [chansons.chanson(k)["nom"] for k in range(chansons.NOMBRE)] + [x for k in range(chansons.NOMBRE) for x in chansons.paroles(k)]
     r += costumes.NOMS + chambre.tous_les_noms() + [x for x, _ in chambre.musiques()]
     vus = {c for x in r for c in nettoyer(x) if not 32 <= ord(c) < 127 and c not in SPECIAUX}
-    return {c: i for i, c in enumerate(sorted(c for c in vus if c in places() or ZONE <= ord(c) < 0xF900))}
+    vus |= {c for x in exacts() for c in x if not 32 <= ord(c) < 127 and c not in SPECIAUX and c != "\u3000"}
+    r = {c: i for i, c in enumerate(sorted(c for c in vus if c in places() or ZONE <= ord(c) < 0xF900))}
+    for c in "".join(n["titre"] + dlc.court(n["titre"]) + n["artiste"] for n in dlc.choisis()):
+        if not 32 <= ord(c) < 127 and c not in SPECIAUX and c != "\u3000" and c in places() and len(r) < LETTRES:
+            r.setdefault(c, len(r))
+    return r
 
 
-def texte(s):
+def texte_exact(s):
+    """The same, but the full-width signs stay as they are"""
+    return texte(s, lambda x: x.replace("\u3000", "  "))
+
+
+def texte(s, avant=nettoyer):
     """Game text -> bytes understood by the PS2"""
     r = bytearray()
-    for c in nettoyer(s):
+    for c in avant(s):
         if c in SPECIAUX:
             r.append(127 + SPECIAUX.index(c))
         elif 32 <= ord(c) < 127:

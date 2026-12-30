@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Flattens all the igSkin models and all the stages, decodes all the textures.
 
   python -I -X utf8 valider_modeles.py donnees/afs/DivaDataList

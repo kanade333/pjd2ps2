@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """USB stick image (FAT32) for the tests: the whole contents of the ISO in one folder, as on a real stick.
 
   python -I -X utf8 cle_usb.py game.iso stick.img [folder] [expression for the files to keep]

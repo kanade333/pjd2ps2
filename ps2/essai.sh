@@ -1,5 +1,5 @@
 #!/bin/bash
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 # Compiles, then runs one or more tests in PCSX2, all at the same time.
 #   essai.sh "arguments" [seconds]
 #   essai.sh < lines "name seconds columns width arguments": the captures of each one go to $PLANCHES/name.png

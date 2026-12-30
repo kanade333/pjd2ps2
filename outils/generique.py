@@ -1,11 +1,10 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """The end credits ("Staff Credits") -> pieces of credits.pak.
 
-generique.py: prints the lines, with their time and place. The texts, times, images and gestures come from the dump; the layout
-is ours (mise_en_page), like everything that moves (ps2/src/generique.c).
+generique.py: prints the lines, with their time and place. The texts, times, images and gestures come from the dump; the layout and
+everything that moves (LIGNE to FORMES below) are ours. ps2/src/generique.c does the rest.
 """
 import functools
-import itertools
 import os
 import struct
 import sys
@@ -25,20 +24,30 @@ MUSIQUE = 54                 # bgm54.mus: BGM_47
 TEXTE_ARRET, TEXTE, IMAGE_ARRET, IMAGE, FOND, POIREAU, ANIMATION, VITESSE, FIN = range(9)
 MEMES = str.maketrans("－～∥", "−〜‖")  # the same bytes, read differently by font.txt
 
-# Layout, in pixels of a 480 x 272 image: each block of lines is vertically centered on the same axis, above the character
-AXE, MARGE = 112, 120        # the margin of the left-aligned lines
-ECART, ECART_FOULE = 8, 16   # between the lines of a block; when names arrive in a crowd (rank 10 and up), they are staggered
-ESPACE = 24                  # at least, between one block and the next
-DEFILEMENT = 160             # pixels per second
-FONDU = 2                    # seconds, from one sky to the next
+# Layout, in pixels of a 480 x 272 image: left edge of the two columns that are not centered, top of the first line, from one line to the next,
+# and the same for the names that arrive in a crowd (rank 10 and up)
+LARGE, LETTRE = 480, 16      # width of the image, height of the letters
+COLONNES, HAUT, LIGNE, LIGNE_FOULE = (120, 250), 48, 26, 17
 
-# For each of the 13 animations: shape of the face, of the eyebrows, of the right hand and of the left one (ranks in the model).
+# In the order of GeneriqueFichier (ps2/src/formats.h), which says what each value is
+REGLAGES = {
+    "vitesse": 160, "entree": LARGE, "sortie": 2 * LARGE, "rappel": 0.12, "boite": (33, 83),
+    "bords": (-16.2, 2.7), "tour": 18.9, "marche": (0.2, 0.05, 0.1), "course": (0.5, 0.1, 0.2), "ralenti": 0.6, "arret": 0.02,
+    "cap": 48, "cap_pas": 16, "cap_pente": 3.4, "milieu": -6.7,
+    "sauts": 3, "saut": 2.1, "saut_depart": -1, "saut_vitesse": 3.6, "vrille": 900,
+    "eclaircir": 0.5, "remercier": 2, "fondu": 1, "tenue": 2, "quitter": 0.5,
+}
+
+# Animations: the first one, then those taken at random when she rests (6), walks (2), runs (2) and spins (2)
+GESTES = [1, 1, 2, 3, 4, 6, 2, 7, 10, 8, 12, 9, 11]
+# For each of the 13 animations: shape of the face, of the eyebrows, of the right hand and of the left one (ranks in the model). First, the start.
 # AUCUNE keeps the basic face, dazed, and calm eyebrows. The basic hands hold a leek crosswise: they are not used.
 AUCUNE = 255
 CRIE, SOUFFLE, ETOURDIE = range(3)  # round eyes, mouth wide open or pointed; eyes crossed out
 INQUIETS = 0
 TIENT, OUVERTE = range(2)           # the hand closes on a leek, in line with the arm; or it is empty
 FORMES = [
+    (AUCUNE, AUCUNE, TIENT, OUVERTE),        # 0 the same as 1
     (AUCUNE, AUCUNE, TIENT, OUVERTE),        # 1 waves a leek
     (CRIE, AUCUNE, TIENT, TIENT),            # 2 waves two of them
     (ETOURDIE, AUCUNE, OUVERTE, OUVERTE),    # 3 sways
@@ -91,45 +100,6 @@ def lire():
     return r
 
 
-@functools.lru_cache(None)
-def visible(n):
-    """-> (x, y, width, height) of the visible part of a logo, without its transparent edges"""
-    l, _, _, px, pal = png.lire_indices(fichier(LOGOS + 2 * n))
-    vus = [divmod(i, l) for i, c in enumerate(px) if pal[c][3]]
-    (y0, y1), (x0, x1) = ((min(p[k] for p in vus), max(p[k] for p in vus) + 1) for k in (0, 1))
-    return x0, y0, x1 - x0, y1 - y0
-
-
-def mise_en_page():
-    """-> [(time, pause, speed, x, y, width, height, color, text, logo)], in order of entry on screen.
-
-    At its time, a line is at its place (x, y); it stays there for the length of the pause, then leaves. Lines with the same time form a block, and a block
-    forms a group by itself, unless it has room to pass under a title longer than itself."""
-    groupes, avant = [], []  # avant: rank, departure time and end of each line of the last group
-    for date, bloc in itertools.groupby((x for x in lire() if x[1] <= IMAGE), key=lambda x: x[0]):
-        lignes = []
-        for _, _, logo, colonne, rang, pause, vitesse, couleur, texte in bloc:
-            l, h = visible(logo)[2:] if logo else (8 * len(texte.encode("shift_jis")), 16)
-            lignes.append((pause, DEFILEMENT * vitesse, MARGE if colonne else (480 - l) // 2, (rang, logo), l, h, couleur, texte, logo))
-        v = lignes[0][1]
-        libre = lambda tous: max((depart + (bord + ESPACE - x[2]) / v for x in lignes for rang, depart, bord in avant if tous or rang == x[3]), default=0)
-        date += (480 - MARGE) / v
-        if not libre(False) <= date < libre(True):
-            date = max(date, libre(True))
-            groupes.append([])
-            avant = []
-        groupes[-1] += [(date, *x) for x in lignes]
-        avant += [(x[3], date + x[0], x[2] + x[4]) for x in lignes]
-    r = []
-    for g in groupes:
-        rangs = sorted({x[4]: x[6] for x in g}.items())
-        ecart = ECART if rangs[0][0][0] < 10 else ECART_FOULE
-        hauts = dict(zip((rang for rang, _ in rangs), itertools.accumulate((h + ecart for _, h in rangs), initial=0)))
-        haut = AXE - (sum(h + ecart for _, h in rangs) - ecart) // 2
-        r += [(*x[:4], haut + hauts[x[4]], *x[5:]) for x in g]
-    return sorted(r, key=lambda x: x[0] - (480 - x[3]) / x[2])
-
-
 def caracteres():
     return sorted({c for l in lire() for c in l[8]} | {" "})
 
@@ -142,25 +112,40 @@ def danse(source, sortie):
     exporter_ps2.exporter_danse(source, sortie, {"hachune_base": 0, **{f"hachune_{i:02}": i for i in range(1, 14)}})
 
 
+def placer(colonne, rang, largeur):
+    """-> (x, y) of a line, from its width"""
+    x = COLONNES[colonne - 1] if colonne in (1, 2) else (LARGE - largeur) / 2
+    return x, HAUT + (rang * LIGNE if rang < 10 else (rang - 10) * LIGNE_FOULE)
+
+
+def lignes():
+    """-> [(delay, kind, number, pause, speed, x, y, width, height, color, text)]: LigneGenerique"""
+    avant, r = 0, []
+    for date, genre, numero, colonne, rang, pause, vitesse, couleur, texte in lire():
+        l, h = png.lire_indices(fichier(LOGOS + 2 * numero))[:2] if genre in (IMAGE_ARRET, IMAGE) else (8 * len(texte.encode("shift_jis")), LETTRE)
+        x, y = placer(colonne, rang, l) if genre <= IMAGE else (0, 0)
+        r.append((date - avant, genre, numero, pause, vitesse, x, y, l, h, couleur, texte))
+        avant = date
+    return r
+
+
 def noms(sortie):
     """-> generique.dat (GeneriqueFichier in ps2/src/formats.h)"""
-    num = {c: i for i, c in enumerate(caracteres())}
-    evenements, lignes = lire(), mise_en_page()
-    merci, fin = (next(x[0] for x in evenements if x[1] == genre) for genre in (POIREAU, FIN))
-    ciels = [(0, 0)] + [(x[0], x[2]) for x in evenements if x[1] == FOND]
-    ciels = [x for i, x in enumerate(ciels) if not i or x[1] != ciels[i - 1][1]]
-    t = exporter_ps2.Tampon()
-    t.d += bytes(32) + bytes(sum(FORMES, ()))
-    a = t.ajouter(bytes(32 * len(lignes)))
-    for i, (date, pause, vitesse, x, y, l, h, couleur, texte, logo) in enumerate(lignes):
+    num, t, l = {c: i for i, c in enumerate(caracteres())}, exporter_ps2.Tampon(), lignes()
+    t.d += bytes(16)
+    for nom, x in REGLAGES.items():
+        x = x if isinstance(x, tuple) else (x,)
+        t.d += struct.pack(f"<{len(x)}{'i' if nom == 'sauts' else 'f'}", *x)
+    t.d += bytes(sum(FORMES, ())) + bytes(GESTES)
+    a = t.ajouter(bytes(48 * len(l)))
+    for i, (delai, genre, numero, pause, vitesse, x, y, large, haut, couleur, texte) in enumerate(l):
         o = t.ajouter(struct.pack(f"<{len(texte)}H", *(num[c] for c in texte)), 2)
         couleur = sum((c * 128 + 127) // 255 << 8 * k for k, c in enumerate((*couleur, 255)))
-        struct.pack_into("<3f4h2I2H", t.d, a + 32 * i, date, pause, vitesse, x, y, l, h, couleur, o, len(texte), logo)
-    c = t.ajouter(b"".join(struct.pack("<2fI", date, FONDU, n) for date, n in ciels))
+        struct.pack_into("<f2i6f3I", t.d, a + 48 * i, delai, genre, numero, pause, vitesse, x, y, large, haut, couleur, o, len(texte))
     t.aligner(64)
-    struct.pack_into("<4s5I2f", t.d, 0, b"GEN2", len(t.d), len(lignes), a, len(ciels), c, merci, fin)
+    struct.pack_into("<4s3I", t.d, 0, b"GEN3", len(t.d), len(l), a)
     open(sortie, "wb").write(t.d)
-    print(f"{os.path.basename(sortie)}: {len(t.d)} bytes, {len(lignes)} lines")
+    print(f"{os.path.basename(sortie)}: {len(t.d)} bytes, {len(l)} lines")
 
 
 def fond(n, sortie):
@@ -173,9 +158,16 @@ def fond(n, sortie):
 
 def logo(n, sortie):
     l, h, _, px, pal = png.lire_indices(fichier(LOGOS + 2 * n))
-    interface.ecrire(sortie, l, h, px, pal, [visible(n)])
+    interface.ecrire(sortie, l, h, px, pal, [(0, 0, l, h)])
+
+
+def afficher():
+    date = 0
+    for delai, genre, numero, pause, vitesse, x, y, l, h, _, texte in lignes():
+        date += delai
+        print(f"{date:7.2f} {pause:4.1f} {REGLAGES['vitesse'] * vitesse:4.0f}   {x:4.0f} {y:4.0f} {l:4} {h:3}  "
+              + (texte or f"{('logo', 'logo', 'sky', 'thanks', 'animation', 'speed', 'end')[genre - IMAGE_ARRET]} {numero}"))
 
 
 if __name__ == "__main__":
-    for date, pause, vitesse, x, y, l, h, _, texte, image in mise_en_page():
-        print(f"{date:7.2f} {pause:4.1f} {vitesse:4.0f}   {x:4} {y:4} {l:4} {h:3}  {texte or f'logo {image}'}")
+    afficher()

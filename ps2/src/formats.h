@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Files made by outils/exporter_ps2.py. Addresses are relative to the start of the file.
 #pragma once
 #include <tamtypes.h>
@@ -28,7 +28,7 @@ typedef struct {
     u32 n_sommets, n_morphs, morphs, base;
     u32 paquet, positions;    // size of a full packet, location of its first position
     char nom[24];
-    u32 faces;                // 1: do not draw back faces
+    u32 faces;                // 1: do not draw back faces; 2: see-through, base = its middle at rest
     u32 par;                  // vertices per packet
 } LotFichier;
 
@@ -179,7 +179,21 @@ typedef struct {
     u32 titre;                 // text
 } TitreFichier;
 
-enum { EFFET_UNE_FOIS = 1, EFFET_LIBRE, EFFET_BOUCLE };  // what happens at the end of its duration
+// ---- the levels of the PSP's editor that the person added ("Custom DLC"): outils/niveaux.py ----
+typedef struct {
+    char magie[4];             // DLC1
+    u32 taille, n, fiches;     // DlcFiche, in the order of their numbers
+} DlcFichier;
+
+typedef struct {
+    u32 empreinte;             // of the level: its record follows it, whatever its number on this disc
+    u32 edition;               // text: the name of edition
+    float extrait;             // seconds: where its music starts in the list
+} DlcFiche;
+
+// At the end of its duration an effect goes away; or its colors stop on their last key while its nodes go on; or it starts over. EFFET_LIBRE_DEBUT:
+// the duration of the effect exceeds that of its colors by a hair, which stops them on their first key
+enum { EFFET_UNE_FOIS = 1, EFFET_LIBRE, EFFET_BOUCLE, EFFET_LIBRE_DEBUT };
 
 enum { DEVANT, ECRAN, FOND };                           // an effect is drawn after Miku; fixed in front of the camera, on top of everything; before her
 
@@ -218,6 +232,11 @@ typedef struct {
 typedef struct { u32 titre; s32 fichier; } MusiqueFichier;  // bgmNN.mus, -1 = none
 
 typedef struct {
+    u8 vignette;               // piece of vign0.pln or, + 128, of vign1.pln
+    s8 condition;              // line of the prizes it is drawn from, + 8 if it takes a GREAT; -1 = always there
+} PrixFichier;
+
+typedef struct {
     char magie[4];             // CHB1
     u32 taille;
     u32 activites;             // ActiviteFichier[10], the last three are rare
@@ -230,6 +249,10 @@ typedef struct {
     u8 heures[5];              // the hour when each line of the draw starts (the last one the evening before)
     u8 tirage[5][7];           // out of 100, cumulative
     u8 pas[10];                // first of the two footstep sounds of each room style, starting from BRUIT_CHAMBRE
+    u32 ordre;                 // u32[n_musiques]: the order of the list
+    u32 lots;                  // PrixFichier[122]: the styles, then the items
+    u32 rangs;                 // u32[112]: the items in the order of their lists, as numbers among the prizes
+    float rares[2];            // seconds that a rare activity lasts
 } ChambreFichier;
 
 typedef struct {               // a line of a gesture's script (acte.bin); -1 = change nothing
@@ -245,27 +268,40 @@ typedef struct {               // a line of a gesture's script (acte.bin); -1 = 
 } LigneActe;
 
 // ---- credits: outils/generique.py ----
+enum { GEN_TEXTE_ARRET, GEN_TEXTE, GEN_LOGO_ARRET, GEN_LOGO, GEN_CIEL, GEN_MERCI, GEN_ANIMATION, GEN_VITESSE, GEN_FIN };
+
 typedef struct {
-    float date, pause;         // seconds: when it is in its place, and how long it stays there
-    float vitesse;             // pixels per second, to the left
-    s16 x, y, l, h;            // its place and size, in an image of 480 x 272 pixels
+    float attente;             // seconds after the one before
+    s32 genre, numero;         // GEN_...; logoN.pln or cielN.pln
+    float pause;               // seconds spent in its place; for a sky, length of the change
+    float facteur;             // its speed: times that of the credits
+    float p[2], t[2];          // its place (top left corner) and its size, in an image of 480 x 272 pixels
     u32 couleur;
-    u32 texte;                 // u16[n]: pieces of noms.pln, 0 = space
-    u16 n, logo;               // characters; or logoN.pln, 0 = text
+    u32 texte, n;              // u16[n]: pieces of noms.pln, 0 = space
 } LigneGenerique;
 
-typedef struct {
-    float date, fondu;         // seconds
-    u32 numero;                // cielN.pln; there are two per landscape
-} CielGenerique;
+typedef struct { float vitesse, elan, retour; } AllureGenerique;  // units per step; added at each step, going that way already or not yet
 
+// Distances in pixels for the names, in units of the scene for the character; angles in degrees; a step lasts 1/30 s
 typedef struct {
-    char magie[4];             // GEN2
+    char magie[4];             // GEN3
     u32 taille;
-    u32 n_lignes, lignes;      // LigneGenerique, in the order they enter the image
-    u32 n_ciels, ciels;        // CielGenerique, the first one from the very start
-    float merci, fin;          // seconds
-    u8 formes[13][4];          // per animation of hachune.dan: face, eyebrows, right hand, left hand; too large = base shape
+    u32 n_lignes, lignes;      // LigneGenerique, in the order of time
+    float vitesse;             // of the credits, in pixels per second
+    float entree, sortie;      // from where a name enters to its place; and to where it is gone
+    float rappel;              // to its place: at most this part of its speed at each step
+    float boite[2];            // what pushes the names, above her feet: half its width, and its height
+    float bords[2], tour;      // beyond one she comes back near the other, `tour` further
+    AllureGenerique marche, course;
+    float ralenti, arret;      // part of the speed kept at each step, and speed below which she stops
+    float cap, cap_pas;        // turned to the side when she walks, and at most at each step
+    float cap_pente, milieu;   // turned back to the eye: per unit from this point
+    s32 sauts;                 // at most, without touching the ground
+    float saut, saut_depart, saut_vitesse;  // height * (1 - t * t) from t = depart; t per second
+    float vrille;              // per second
+    float eclaircir, remercier, fondu, tenue, quitter;  // seconds: start without the player, sound of the thanks; end: fade, image, fade of START
+    u8 formes[14][4];          // per animation of hachune.dan, 0 = at the start: face, eyebrows, right hand, left hand; too large = base shape
+    u8 debut, repos[6], marches[2], courses[2], vrilles[2];  // animations: the first, then one at random
 } GeneriqueFichier;
 
 // ---- tables and positions: outils/tables.py ----
@@ -301,6 +337,8 @@ typedef struct {
     float autre_main;                      // PERFECT: seconds before the right hand changes
     float attentes[5];                     // seconds before the panel, per rank
     float ombre;                           // height of her shadow, until the script gives another one
+    s32 pose_absente, pose_autre;          // a pose of the hands that some characters do not have, and what a song makes them do instead
+    u32 sans_pose[2];                      // those costumes, one bit each
 } TablesClip;
 
 typedef struct {                           // during a song, with the banners in view
@@ -390,3 +428,17 @@ typedef struct {
 } TablesFichier;
 
 #define DANS(f, adresse, type) ((type *)((u8 *)(f) + (adresse)))
+
+// ---- the home screen: outils/accueil.py ----
+typedef struct {
+    char magie[4];                         // ACC1
+    u32 taille, n_lieux, n_textes;
+    Lieu lieux[21];
+    float oeil[3], cible[3], fov, pres, loin;  // its camera
+    float extraits[36][2];                 // of each song: start and length, in seconds
+    s32 galerie[240];                      // pages of 24 pictures, 198 = none
+    s32 couleurs[36];                      // of the songs, starting from 1
+    s32 costumes[53];                      // order of the list
+    u32 conditions[53][2][2];              // texts: the two halves of each condition
+    u32 textes[];
+} AccueilFichier;

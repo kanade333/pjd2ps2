@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Intro video (PSP PMF: H.264 and ATRAC3plus) to the files read by the PS2 program. ffmpeg does the decoding.
 
   python -I -X utf8 video.py image input.pmf output.m2v   MPEG-2 for the IPU, 480 x 272, without B frames
@@ -110,10 +110,7 @@ def son(entree, sortie):
     with ProcessPoolExecutor(2) as ex:
         g, d = ex.map(adx, (e[0::2], e[1::2]))
     n = len(g) // par
-    with open(sortie, "wb") as f:
-        f.write(struct.pack("<4s7i", b"MUS1", VOIES, 44100, total, par * 32, n, C1, C2).ljust(SECTEUR, b"\0"))
-        for s in range(n):
-            f.write(b"".join(x for k in range(s * par, s * par + par) for x in (g[k], d[k])).ljust(SECTEUR, b"\0"))
+    musique.ecrire(sortie, VOIES, 44100, total, par * 32, C1, C2, [b"".join(x for k in range(s * par, s * par + par) for x in (g[k], d[k])) for s in range(n)])
     return total, n
 
 

@@ -1,14 +1,15 @@
 THIRD-PARTY SOFTWARE
 
-This tool and its PS2 program also contain software made by other people. Thanks to them.
-Every license named here is in this folder, in full. Nothing forbids you to modify or replace this
+This tool and its PS2 and Wii programs also contain software made by other people. Thanks to them.
+Every license named here is in this folder, in full, but for Creative Commons BY-SA 4.0: EDRDG.txt says
+where it is. Nothing forbids you to modify or replace this
 software, or to study the tool in order to do so. Its authors give no warranty and do not endorse this
 project. The sources of FFmpeg and PS2SDK are offered in the same place as the tool.
 
 
 1. IN THE WINDOWS TOOL
 
-FFmpeg 9.1 (ffmpeg.exe): reads the game's intro video and music, and the mp3 of the added song.
+FFmpeg 9.1 (ffmpeg.exe): reads the videos and the music of the games, and the mp3 of the added song and levels.
     This software uses libraries from the FFmpeg project under the LGPLv2.1 or later (LGPL-2.1.txt).
     We do not own FFmpeg. FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
     Exact sources, unmodified: ffmpeg-9.1.tar.xz, in the same place as the tool and at
@@ -31,9 +32,24 @@ Python 3.14.6 (python folder): runs our scripts.
     mimalloc, Mersenne Twister, SipHash, dtoa and others (Python-components.txt).
 
 
+Pillow 13.0.0 (python/PIL folder): draws the pictures of the Wii port.
+    © 2010 Jeffrey A. Clark and contributors, © 1997-2011 Secret Labs AB, © 1995-2011 Fredrik Lundh and
+    contributors. MIT-CMU License (Pillow.txt). Sources: https://github.com/python-pillow/Pillow
+    Change: only the modules we need are kept, precompiled (.pyc). The two .pyd files are the unmodified ones.
+    They contain other libraries (FreeType, HarfBuzz, libjpeg-turbo, libpng, zlib-ng and others), whose licenses are
+    in the same file. Portions of this software are copyright © The FreeType Project (www.freetype.org),
+    under the FreeType License. All rights reserved.
+
+JMdict/EDICT and KANJIDIC (readings.gz, in the Tools tab): how Japanese words and kanji are read.
+    These dictionary files belong to the Electronic Dictionary Research and Development Group (EDRDG) and are used under
+    the Group's licence, Creative Commons Attribution-ShareAlike 4.0. Links, version and changes: EDRDG.txt.
+
+wit is not in this tool. The Runtime page can download it, from its author's site, if you ask for it.
+
+
 2. IN THE PS2 PROGRAM (portage.elf in the tool, copied onto the disc it makes)
 
-PS2SDK 2.0.0: console libraries, and the bdm, bdmfs_fatfs, usbd and usbmass_bd modules.
+PS2SDK 2.0.0: console libraries, and the bdm, bdmfs_fatfs, usbd, usbmass_bd, mx4sio_bd, sio2man, padman, mcman and mcserv modules.
     © ps2dev and its authors, among them Gustavo Scotti, Marcus R. Brown, Nicholas Van Veen, Naomi
     Peori, Eugene Plotnikov and Marek Olejnik. Academic Free License 2.0 (AFL-2.0.txt).
     It asks for the assent of those who receive these parts: by taking the tool, you accept it.
@@ -55,6 +71,28 @@ libgcc 15.2.0: © Free Software Foundation, GPL 3 with the exception that allows
     and GCC-exception-3.1.txt). Sources: https://github.com/ps2dev/gcc/tree/ee-v15.2.0
 
 
+3. IN THE WII PROGRAM (main.dol in the tool, copied into the game it makes)
+
+libogc 3.2.1, with its libraries lwbt and asndlib: © Michael Wiedenbauer, Dave Murphy and others;
+    lwbt © 2003 EISLAB, Lulea University of Technology; asndlib © 2008 Hermes (libogc.txt). Sources: https://github.com/devkitPro/libogc/tree/v3.2.1
+
+wiiuse (the Wii Remotes), as supplied with libogc: © 2006-2007 Michael Laforest, © 2008-2025 Michael Wiedenbauer, Dave Murphy,
+    Hector Martin, Zarithya. Parts of it are under the GNU GPL 3 or later (GPL-3.0.txt), the others under the terms of libogc
+    (libogc.txt). Sources: the wiiuse folder of those of libogc.
+
+newlib 4.6.0 (C library): the same notices as above (newlib.txt).
+
+libgcc 16.2.0 (devkitPPC): © Free Software Foundation, GPL 3 with the exception that allows this use (GPL-3.0.txt
+    and GCC-exception-3.1.txt).
+
+
+4. PICTURES OF THE WII GAME (wii/outils/manettes.png in the tool, copied into the game it makes)
+
+Photos of the controllers, on the Controllers page: by Evan-Amos, released into the public domain, from
+    Wikimedia Commons (Nintendo-Wii-Remote-wNunchuk.jpg, Wii-Classic-Controller-White.jpg,
+    Gamecube-controller.jpg and PlayStation3-DualShock3.png). Change: cut out, logos removed, button letters made easier to read, reduced.
+
+
 FFMPEG BUILD
 
 ffmpeg-9.1.tar.xz, 12,557,532 bytes
@@ -69,7 +107,8 @@ configure --arch=x86_64 --target-os=mingw64 --disable-everything --disable-autod
     --enable-demuxer=wav --enable-demuxer=adx --enable-demuxer=mp3 --enable-parser=h264
     --enable-parser=adx --enable-parser=mpegaudio --enable-decoder=h264 --enable-decoder=atrac3p
     --enable-decoder=adpcm_adx --enable-decoder=mp3float
-    --enable-encoder=mpeg2video --enable-encoder=pcm_s16le --enable-muxer=mpeg2video
-    --enable-muxer=pcm_s16le --enable-filter=aresample --enable-filter=aformat
+    --enable-encoder=mpeg2video --enable-encoder=mjpeg --enable-encoder=pcm_s16le
+    --enable-muxer=mpeg2video --enable-muxer=mjpeg --enable-muxer=pcm_s16le
+    --enable-filter=aresample --enable-filter=aformat
     --enable-filter=anull --enable-filter=null --enable-filter=format --enable-filter=scale
     --enable-filter=volume

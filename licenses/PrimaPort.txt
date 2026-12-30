@@ -1,12 +1,12 @@
-pjd2ps2
-Copyright (C) 2026 the pjd2ps2 authors
+PrimaPort
+Copyright (C) 2026 the PrimaPort authors
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License (GPL-3.0.txt) as
 published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope
 that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-This license covers our code only. It gives no rights to the game, nor to the disc the tool makes. The song supplied with the tool has
-its own terms: songs.txt.
+This license covers our code only. It gives no rights to the game, nor to the discs the tool makes. The song and the sounds of the
+HOME menu supplied with the tool have their own terms: songs.txt.
 
 Additional permission under GNU GPL version 3 section 7
 

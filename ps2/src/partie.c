@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "partie.h"
 #include "costume.h"
 #include "fichiers.h"
@@ -15,32 +15,44 @@
 
 Partie partie;
 
-static Script script;
+static Script script, scenario;     // the same commands, read twice: the notes follow the music, the clip comes a little later
+int partie_cale;         // tests: clip and notes at the same time
 static ChansonFichier *chanson;
 static s32 maintenant;
 static float vol;        // flight time of the notes, in seconds
 static char musique[20];
 static int ajoutee;      // a song from the perso folder
+static int edit;         // a level of the PSP's editor: it is played as on the PSP
+static int clic;         // the sound effect of a press; -1: silence
+static int carton;       // effect that shows the title of the song: not in the demo
+static int en_place;     // the banners are there from the first picture
+static int sans_pose;    // the costume does not have every pose of the hands
 
 int partie_charger(int numero, int niveau, int costume)
 {
     char nom[20];
-    int perso = ajoutee = numero > PERSO;
+    int perso = numero > PERSO;
+    edit = numero > DLC;
+    ajoutee = perso && !edit;
+    sans_pose = (u32)costume < 64 && tables->clip.sans_pose[costume >> 5] >> (costume & 31) & 1;
+    carton = numero == 11 ? 2 : numero == 22 ? 4 : 1;
+    en_place = numero == 10 || numero == 13 || numero == 21 || numero == 23 || numero == 32;
     if (perso)
         numero -= PERSO;
     sprintf(nom, perso ? "per%02d.pak" : "ch%02d.pak", numero);
     if (!costume_installer(costume) || !paquet_charger(PAQUET_CHANSON, nom))
         return 0;
-    sprintf(nom, "script%d.dsc", niveau);
+    sprintf(nom, "script%d.dsc", edit ? 0 : niveau);
     chanson = fichier_charger("chanson.dat", NULL);
     if (!chanson || memcmp(chanson->magie, "CHA1", 4) || !script_charger(&script, nom))
         return 0;
     if (perso) {
         const ClipFichier *clip = fichier_charger("clip.dat", NULL);
-        if (!clip || memcmp(clip->magie, "CLP1", 4) || !pv_clip(clip, chanson))
+        if (!clip || memcmp(clip->magie, "CLP1", 4) || !pv_clip(clip, chanson, edit))
             return 0;
     } else if (!pv_charger(chanson, numero))
         return 0;
+    clic = edit ? bruit_dlc(1) : BRUIT_CLIC + (int)chanson->clic;
     sprintf(musique, perso ? "per%02d.mus" : "bgm%02d.mus", numero);
     partie_debut();
     return 1;
@@ -50,6 +62,7 @@ void partie_liberer(void)
 {
     aff_attendre();  // the frame in progress is still reading these files
     musique_fermer();
+    bruit_dlc(0);
     pv_liberer();
     paquet_liberer(PAQUET_CHANSON);
 }
@@ -69,19 +82,52 @@ void partie_debut(void)
     partie.spectacle = avant.spectacle;
     partie.avance = avant.avance;
     partie.edition = avant.edition;
+    partie.fond = avant.fond;
+    partie.karaoke = avant.karaoke;
     partie.vie = tables->notes.vie_debut;
     maintenant = 0;
     vol = 60 / 120.0f * 4;
     script_debut(&script);
+    scenario = script;
+    pv_uni = partie.fond != 0;
     pv_debut();
     notes_debut(ajoutee || partie.edition);
     niveau_lecture(0);
-    interface_debut(DANS(chanson, chanson->titre, char), partie.spectacle);
+    interface_debut(partie_titre(), partie.spectacle);
     interface_vie(partie.vie, 0);
     if (partie.spectacle)
         interface_glisser(-SECONDE, 0, 0);
-    else
-        interface_glisser(0, tables->rythme.bandeaux[0], 1);
+    else if (en_place)
+        interface_glisser(0, 0, 1);
+    else    // once the white is gone
+        interface_glisser((s32)((tables->rythme.entree + (edit ? 0 : VEILLE / 60.0f)) * SECONDE), tables->rythme.bandeaux[0], 1);
+}
+
+// The PSP draws the clip one of its pictures late on the notes (33 measures on the real game). The added songs were staged without that.
+static s32 heure_clip(s32 t)
+{
+    s32 depart = SECONDE / 20, tard = ajoutee || partie_cale ? t : t - SECONDE / 30;
+    return tard > depart ? tard : t < depart ? t : depart;
+}
+
+static void commande_clip(int code, const s32 *p, s32 date)
+{
+    switch (code) {
+    case CMD_MESURE:
+    case CMD_NOTE:
+    case CMD_PAROLES:
+    case CMD_MODE:
+    case CMD_FIN_PV:
+    case CMD_FIN:
+        break;
+    case CMD_MAIN:
+        pv_commande(code, (s32[]){p[0], sans_pose && p[1] == tables->clip.pose_absente ? tables->clip.pose_autre : p[1]}, date);
+        break;
+    default:
+        if (code == CMD_EFFET && partie.spectacle && partie.demonstration && p[0] == carton)
+            break;
+        pv_commande(code, p, date);
+    }
 }
 
 static void commande(int code, const s32 *p, s32 date)
@@ -96,6 +142,8 @@ static void commande(int code, const s32 *p, s32 date)
             notes_ajouter(p, date, vol, partie.chance);
         break;
     case CMD_PAROLES:
+        if (partie.spectacle && (partie.demonstration || (partie.fond && !partie.karaoke)))   // the demo of the title screen, or a plain background
+            break;
         interface_paroles(p[0] > 0 && (u32)p[0] <= chanson->n_paroles ?
                           DANS(chanson, DANS(chanson, chanson->paroles, u32)[p[0] - 1], char) : NULL);
         break;
@@ -115,8 +163,6 @@ static void commande(int code, const s32 *p, s32 date)
     case CMD_FIN:
         partie.finie = 1;
         break;
-    default:
-        pv_commande(code, p, date);
     }
 }
 
@@ -146,7 +192,8 @@ static void compter(const Jugement *j, s32 t)
         int b = partie.chance_serie * k->par_chance;
         partie.score += b;
         partie.chance_points += b;
-        interface_bonus(b, j->x, j->y, t);
+        if (b)
+            interface_bonus(b, j->x, j->y, t);
     } else {
         partie.vie += k->vie[j->code];
         partie.vie = partie.vie > k->vie_max ? k->vie_max : partie.vie < 0 ? 0 : partie.vie;
@@ -156,12 +203,10 @@ static void compter(const Jugement *j, s32 t)
     if (partie.combo >= k->combo_visible) {
         Lieu l = interface_combo(partie.combo, j->x, j->y, t);
         if (partie.combo % 10 == 0 || (tables->rythme.combo && partie.combo >= tables->rythme.combo))
-            notes_effet(EFFET_COMBO, l.x - 16, l.y, t);
+            notes_effet(EFFET_COMBO, l.x - 30, l.y + 10, t);
     }
     interface_jugement(j->code, t);
     interface_score(partie.score);
-    if (j->code != WORST && (!partie.demonstration || partie.edition == 2) && !partie.muette)
-        bruit_jouer(j->glisse && j->code < COOL_FAUX ? BRUIT_GLISSE : BRUIT_CLIC + chanson->clic);
     musique_voix(j->code == WORST ? 0 : 100);  // a lost note silences the voice
 }
 
@@ -182,8 +227,12 @@ static void pas(s32 t, u16 appuis, u16 tenus)
 {
     const s32 *p;
     int code;
+    if (partie.arretee)     // the notes that are there go on flying, and Miku dancing
+        return;
     while ((code = script_suivante(&script, t, &p)) >= 0)
         commande(code, p, script.temps);
+    for (s32 u = heure_clip(t); (code = script_suivante(&scenario, u, &p)) >= 0;)
+        commande_clip(code, p, scenario.temps);
     s32 note[7], date;
     float v;
     while (partie.edition && niveau_suivante(t, note, &date, &v))
@@ -194,6 +243,10 @@ static void pas(s32 t, u16 appuis, u16 tenus)
         tenus = 0xFFFF;
     }
     Jugement j = notes_juger(t, appuis);
+    // every press is heard once, even with no note on the screen
+    int jugee = j.code != AUCUN && j.code != WORST;
+    if (partie.demonstration ? jugee && partie.edition == 2 && !partie.muette : (jugee || appuis & notes_toutes()) && !partie.spectacle && !partie.muette)
+        bruit_jouer(jugee && j.glisse && j.code < COOL_FAUX ? BRUIT_GLISSE : clic);
     if (j.code != AUCUN)
         compter(&j, t);
     tenir(t, tenus);
@@ -211,6 +264,12 @@ void partie_avancer(s32 t, u16 appuis, u16 tenus)
     if (t > maintenant)
         maintenant = t;
     pas(maintenant, appuis, tenus);
+}
+
+void partie_arreter(void)
+{
+    partie.arretee = partie.perdue;
+    interface_fin(maintenant);
 }
 
 void partie_aller(s32 t, s32 notes)
@@ -233,24 +292,24 @@ int partie_rang(void)
 
 const char *partie_titre(void) { return DANS(chanson, chanson->titre, char); }
 
-void partie_dessiner(Chaine *c)
+void partie_dessiner(Chaine *c, int pause)
 {
     memset(&scene_mesures, 0, sizeof scene_mesures);
-    pv_dessiner(c, maintenant);
-    notes_dessiner(c, maintenant);
+    pv_dessiner(c, heure_clip(maintenant));
+    notes_dessiner(c, maintenant, pause);
     interface_dessiner(c, maintenant);
 }
 
 void partie_vue(Chaine *c, int notes)
 {
     memset(&scene_mesures, 0, sizeof scene_mesures);
-    pv_dessiner(c, maintenant);
+    pv_dessiner(c, heure_clip(maintenant));
     if (notes)
-        notes_dessiner(c, maintenant);
+        notes_dessiner(c, maintenant, 0);
 }
 
 void partie_image(void)
 {
-    partie_dessiner(aff_debut(0, 0, 0));
+    partie_dessiner(aff_debut(0, 0, 0), 0);
     aff_fin();
 }

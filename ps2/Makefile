@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 # make            compiles portage.elf; the program displays the date of its compilation, or a number: make VERSION=1.0
 # PS2DEV: the folder of the kit (https://github.com/ps2dev/ps2dev), in the environment or in local.mk, next to this file.
 # On Windows, its programs need the 32-bit DLLs of MSYS2 (local.mk can add them to the PATH).
@@ -22,7 +22,8 @@ export TEMP := $(TMP)
 
 CFLAGS := -D_EE -O2 -G0 -std=gnu11 -Wall -Wdouble-promotion -fsingle-precision-constant -ffast-math -g \
           -I$(PS2SDK)/ee/include -I$(PS2SDK)/common/include -Isrc $(EN_PLUS)
-LDFLAGS := -T$(PS2SDK)/ee/startup/linkfile -Wl,-e,entree -L$(PS2SDK)/ee/lib -Wl,-zmax-page-size=128 -Wl,--no-warn-mismatch
+LDFLAGS := -T$(PS2SDK)/ee/startup/linkfile -Wl,-e,entree -L$(PS2SDK)/ee/lib -Wl,-zmax-page-size=128 -Wl,--no-warn-mismatch \
+           -Wl,--wrap=printf,--wrap=puts,--wrap=putchar
 LIBS := -lmpeg -lgraph -ldma -ldebug -laudsrv -lpatches -lpad -lmc -lcdvd -lm -lc -lkernel
 
 SRC := $(wildcard src/*.c)

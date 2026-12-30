@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // The settings of the game: accuracy, scores, places of the images on the screen. They come from tables.dat, made by outils/tables.py.
 #pragma once
 #include "formats.h"

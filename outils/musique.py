@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Game sounds (AIX and ADX) to the formats read by the PS2 program.
 
 musique.py musique input.aix output.mus    interleaved stream of the ADX channels, in 2048-byte sectors
@@ -7,7 +7,7 @@ musique.py bruit input.adx output.vag     short sound in SPU2 ADPCM (single chan
 musique.py morceau input.mp3 output.mus   any sound file, read by a full ffmpeg (the small one of fabrique/ffmpeg only knows the sounds of the game and mp3)
 
 .mus file: 1 header sector, then the data sectors. Each sector contains
-2016 bytes of 18-byte ADX blocks (32 samples), one channel after the other.
+2016 bytes of 18-byte ADX blocks (32 samples), one channel after the other, then what identifies it (ecrire).
 """
 import array
 import math
@@ -15,6 +15,7 @@ import os
 import struct
 import subprocess
 import sys
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +24,7 @@ if ICI not in sys.path:
 import chemins
 
 SECTEUR = 2048
+DONNEES = 2016
 
 
 def coefficients(cadence, coupure=500):
@@ -98,64 +100,81 @@ def decoder(h, x, maxi=None):
     return [z[:h["total"]] for z in s]
 
 
+def ecrire(sortie, voies, cadence, total, trames, c1, c2, secteurs):
+    """The .mus file. Each sector ends with its number, then the sum of that number, of its words and of a mark that belongs to the file:
+    the game can tell it from what a read that did not take place leaves in memory (son.c)"""
+    secteurs = [x.ljust(DONNEES, b"\0") for x in secteurs]
+    marque = zlib.crc32(b"".join(secteurs)) | 1
+    with open(sortie, "wb") as f:
+        f.write(struct.pack("<4s7iI", b"MUS1", voies, cadence, total, trames, len(secteurs), c1, c2, marque).ljust(SECTEUR, b"\0"))
+        for i, x in enumerate(secteurs, 1):
+            f.write((x + struct.pack("<2I", i, i + marque + sum(memoryview(x).cast("I")) & 0xFFFFFFFF)).ljust(SECTEUR, b"\0"))
+
+
 def musique(entree, sortie):
     pistes = pistes_aix(entree)
     h = pistes[0][0]
     assert all((q["voies"], q["cadence"], q["total"], q["coupure"]) == (2, h["cadence"], h["total"], h["coupure"]) for q, _ in pistes)
     voies = 2 * len(pistes)
-    par = 2016 // (18 * voies)
+    par = DONNEES // (18 * voies)
     n = -(-h["total"] // 32)
     flux = bytearray()
     for b in range(n):
         for _, x in pistes:
             flux += x[b * 36:b * 36 + 36]
     c1, c2 = coefficients(h["cadence"], h["coupure"])
-    with open(sortie, "wb") as f:
-        s = -(-n // par)
-        f.write(struct.pack("<4s7i", b"MUS1", voies, h["cadence"], h["total"], par * 32, s, c1, c2).ljust(SECTEUR, b"\0"))
-        for i in range(s):
-            f.write(bytes(flux[i * par * 18 * voies:(i + 1) * par * 18 * voies]).ljust(SECTEUR, b"\0"))
+    s = -(-n // par)
+    ecrire(sortie, voies, h["cadence"], h["total"], par * 32, c1, c2, [bytes(flux[i * par * 18 * voies:(i + 1) * par * 18 * voies]) for i in range(s)])
     return voies, h["total"], s
 
 
-def encoder(x, c1, c2):
+PART = 1 << 20      # samples turned into a list at once: a whole song would take 300 MB
+
+
+def encoder(tout, c1, c2):
     """16-bit samples (multiple of 32) -> 18-byte ADX blocks; same arithmetic as the decoder in son.c"""
     a1 = a2 = 0
     r = bytearray()
-    x = [0, 0] + list(x)
-    for b in range(2, len(x), 32):
-        ecart = max(abs(x[i] - (c1 * x[i - 1] + c2 * x[i - 2] >> 12)) for i in range(b, b + 32))
-        e = max(1, min(0x1000, -(-ecart // 7)))
-        while True:
-            p1, p2, n, trop = a1, a2, [], 0
-            for v in x[b:b + 32]:
-                prevu = c1 * p1 + c2 * p2 >> 12
-                q = (2 * (v - prevu) + e) // (2 * e)
-                if not -8 <= q <= 7:
-                    trop = max(trop, abs(q))
-                    q = -8 if q < 0 else 7
-                y = q * e + prevu
-                p2, p1 = p1, 32767 if y > 32767 else -32768 if y < -32768 else y
-                n.append(q & 15)
-            if not trop or e == 0x1000:
-                break
-            e = min(0x1000, max(e + 1, e * trop // 7))
-        a1, a2 = p1, p2
-        r += struct.pack(">H", e - 1) + bytes(n[j] << 4 | n[j + 1] for j in range(0, 32, 2))
+    for debut in range(0, len(tout), PART):
+        x = [*(tout[debut - 2:debut] if debut else (0, 0)), *tout[debut:debut + PART]]
+        for b in range(2, len(x), 32):
+            ecart = max(abs(x[i] - (c1 * x[i - 1] + c2 * x[i - 2] >> 12)) for i in range(b, b + 32))
+            e = max(1, min(0x1000, -(-ecart // 7)))
+            while True:
+                p1, p2, n, trop = a1, a2, [], 0
+                for v in x[b:b + 32]:
+                    prevu = c1 * p1 + c2 * p2 >> 12
+                    q = (2 * (v - prevu) + e) // (2 * e)
+                    if not -8 <= q <= 7:
+                        trop = max(trop, abs(q))
+                        q = -8 if q < 0 else 7
+                    y = q * e + prevu
+                    p2, p1 = p1, 32767 if y > 32767 else -32768 if y < -32768 else y
+                    n.append(q & 15)
+                if not trop or e == 0x1000:
+                    break
+                e = min(0x1000, max(e + 1, e * trop // 7))
+            a1, a2 = p1, p2
+            r += struct.pack(">H", e - 1) + bytes(n[j] << 4 | n[j + 1] for j in range(0, 32, 2))
     return bytes(r)
 
 
-def morceau(entree, sortie, debut=0.0, volume=0.0, silence=2.0):
-    """A sound file -> .mus. debut: seconds removed from the start (added if negative); volume in decibels; silence added at the end"""
+def morceau(entree, sortie, debut=0.0, volume=0.0, silence=2.0, duree=0.0):
+    """A sound file -> .mus. debut: seconds removed from the start (added if negative); volume in decibels; silence added at the end;
+    duree: seconds in all, whatever the length of the file"""
     cadence = 44100
-    brut = subprocess.run([chemins.FFMPEG, "-v", "error", "-i", entree, "-af", f"volume={volume}dB", "-ac", "2", "-ar", str(cadence), "-f", "s16le", "-"],
+    limite = ["-t", f"{max(.1, debut + duree):.3f}"] if duree else []
+    brut = subprocess.run([chemins.FFMPEG, "-v", "error", "-i", entree, *limite, "-af", f"volume={volume}dB", "-ac", "2", "-ar", str(cadence), "-f", "s16le", "-"],
                           capture_output=True, check=True, **chemins.SANS_FENETRE).stdout
     x = array.array("h")
     x.frombytes(brut[:len(brut) & ~3])
     k = round(debut * cadence)
     x = x[2 * k:] if k >= 0 else array.array("h", bytes(-4 * k)) + x
     x.extend([0] * (2 * int(silence * cadence)))
-    par = 2016 // 36
+    if duree:
+        n = 2 * round(duree * cadence)
+        x = x[:n] + array.array("h", bytes(2 * max(0, n - len(x))))
+    par = DONNEES // 36
     total = len(x) // 2
     n = -(-total // 32)
     x.extend([0] * (2 * (32 * n - total)))
@@ -163,10 +182,8 @@ def morceau(entree, sortie, debut=0.0, volume=0.0, silence=2.0):
     with ProcessPoolExecutor(2) as ex:
         g, d = ex.map(encoder, (x[0::2], x[1::2]), (c1, c1), (c2, c2))
     s = -(-n // par)
-    with open(sortie, "wb") as f:
-        f.write(struct.pack("<4s7i", b"MUS1", 2, cadence, total, par * 32, s, c1, c2).ljust(SECTEUR, b"\0"))
-        for i in range(s):
-            f.write(b"".join(g[18 * b:18 * b + 18] + d[18 * b:18 * b + 18] for b in range(i * par, min(n, (i + 1) * par))).ljust(SECTEUR, b"\0"))
+    ecrire(sortie, 2, cadence, total, par * 32, c1, c2,
+           [b"".join(g[18 * b:18 * b + 18] + d[18 * b:18 * b + 18] for b in range(i * par, min(n, (i + 1) * par))) for i in range(s)])
     return 2, total, s
 
 

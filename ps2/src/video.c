@@ -1,18 +1,18 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "video.h"
 #include "affichage.h"
+#include "disque.h"
 #include "fichiers.h"
+#include "panne.h"
 #include <ee_regs.h>
-#include <fcntl.h>
 #include <kernel.h>
 #include <libmpeg.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-#define BLOC (64 * 1024)
+#define BLOC UNITE
 #define N_BLOCS 32      // 2 MB: 8 s ahead
 #define LECTURE 8       // blocks read in a row: the drive head moves less often between the video and the sound
 #define IMAGE (VIDEO_L * VIDEO_H * 4)
@@ -26,6 +26,7 @@ static volatile u32 lus, pris;       // blocks
 static volatile int tout_lu, arret;
 static int en_cours;                 // a block is on its way to the IPU
 static int decodees, balayages, nouvelle, finie;
+static const u32 *sommes;            // of its blocks
 
 static void fil_video(void *a)
 {
@@ -34,7 +35,7 @@ static void fil_video(void *a)
         WaitSema(s_place);
         while (!arret && !tout_lu && lus - pris <= N_BLOCS - LECTURE)
             for (int i = 0; i < LECTURE && !arret && !tout_lu; i++) {
-                int n = read(fichier, reserve + lus % N_BLOCS * BLOC, BLOC);
+                int n = disque_lire(fichier, reserve + lus % N_BLOCS * BLOC, BLOC, sommes ? fichier_juste : NULL, (u32)(sommes + lus));
                 if (n > 0) {
                     tailles[lus % N_BLOCS] = n;
                     lus++;
@@ -66,7 +67,8 @@ static int donner(void *a)
         if (dernier)
             return 0;
         video_mesures.attentes++;
-        WaitSema(s_lu);
+        while (PollSema(s_lu) < 0)
+            panne_guetter();
     }
     *R_EE_D4_MADR = (u32)(reserve + pris % N_BLOCS * BLOC) & 0x1fffffff;
     *R_EE_D4_QWC = tailles[pris % N_BLOCS] / 16;
@@ -102,25 +104,22 @@ static void decoder(void)
 
 int video_presente(const char *nom)
 {
-    char chemin[CHEMIN_MAX];
-    fichier_chemin(chemin, nom);
-    int f = open(chemin, O_RDONLY);
+    int f = disque_ouvrir(nom);
     if (f >= 0)
-        close(f);
+        disque_fermer(f);
     return f >= 0;
 }
 
 int video_ouvrir(const char *nom)
 {
     static s64 pts;
-    char chemin[CHEMIN_MAX];
     video_fermer();
-    fichier_chemin(chemin, nom);
-    fichier = open(chemin, O_RDONLY);
+    fichier = disque_ouvrir(nom);
     if (fichier < 0) {
-        printf("ERROR: %s not found\n", chemin);
+        printf("ERROR: %s not found\n", nom);
         return 0;
     }
+    sommes = fichier_sommes(nom, disque_taille(fichier));
     if (!s_place) {
         ee_sema_t s = {0};
         s.max_count = 1;
@@ -146,7 +145,7 @@ int video_ouvrir(const char *nom)
     MPEG_Initialize(donner, NULL, sequence, NULL, &pts);
     decoder();
     if (finie) {
-        printf("ERROR: %s unreadable\n", chemin);
+        printf("ERROR: %s unreadable\n", nom);
         video_fermer();
         return 0;
     }
@@ -183,6 +182,8 @@ const u8 *video_image(void)
     return images[(decodees - 1) & 1];
 }
 
+void video_revenir(void) { nouvelle = decodees > 0; }
+
 void video_fermer(void)
 {
     if (fichier < 0)
@@ -200,10 +201,12 @@ void video_fermer(void)
         while (PollSema(s_arrete) >= 0)
             ;
         SignalSema(s_place);
-        WaitSema(s_arrete);
+        while (PollSema(s_arrete) < 0)
+            panne_guetter();
     }
-    close(fichier);
+    disque_fermer(fichier);
     fichier = -1;
+    decodees = nouvelle = 0;
     free(reserve);
     free(images[0]);
     reserve = images[0] = NULL;

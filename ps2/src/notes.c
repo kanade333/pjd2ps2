@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "notes.h"
 #include "camera.h"
 #include "manette.h"
@@ -18,11 +18,8 @@
 #define TARD tables->notes.fenetres[3]  // beyond that, the note is lost
 #define DUREE_EFFET 1.0f           // at most: the end of the longest ones has already faded out
 #define DUREE_GLISSE 0.3f
-#define PAIRES 16                  // vertices of the trail, in twos
+#define PAIRES 20                  // vertices of the trail, in twos: one every thirtieth of a second
 #define RELACHE (SECONDE / 8)      // a held note can be released a little before its end
-#define FACES (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE)
-#define GAUCHES (PAD_LEFT | PAD_L1 | PAD_L2)
-#define DROITES (PAD_RIGHT | PAD_R1 | PAD_R2)
 
 typedef struct {
     int active, type, chance;
@@ -40,12 +37,16 @@ static Planche ligne, ajouts;     // ajouts: slide notes, links and rings (outil
 enum { A_VOL, A_CIBLE, A_AIGUILLE, A_RAYON, A_PERLE };
 static Note notes[NOTES_MAX];
 static int limite;
-static struct { int active, type; float x, y; s32 debut, fin; int points; } tenues[TENUES_MAX];
+static struct { int active, type; u16 touches; float x, y; s32 debut, fin; int points; } tenues[TENUES_MAX];
 static struct { int type; float x, y; s32 debut; } effets[EFFETS_MAX];
 static int n_effets;
 static float pixels;              // per unit, in the plane of the notes
 static float eclat, frappes[6];   // duration of the appearance of a target, and of each effect
-static const u16 BOUTONS[6] = {PAD_TRIANGLE, PAD_CIRCLE, PAD_CROSS, PAD_SQUARE, GAUCHES, DROITES};
+// Buttons of each note. The directions stand for the button on the same side; with a slide in the chord, Left and Right are only for it.
+static u16 boutons[6] = {NOTES_TOUCHES};
+
+void notes_touches(const u16 *t) { memcpy(boutons, t, sizeof boutons); }
+u16 notes_toutes(void) { return boutons[0] | boutons[1] | boutons[2] | boutons[3]; }
 
 static float duree(const Scene *s)  // of the first group: that of its longest animation
 {
@@ -127,12 +128,13 @@ static int groupe(Note **g)  // the oldest one and those that fall at the same t
     return nb;
 }
 
-static void tenir(const Note *n)
+static void tenir(const Note *n, u16 b)
 {
     for (int i = 0; n->tenue > 0 && i < TENUES_MAX; i++)
         if (!tenues[i].active) {
             tenues[i].active = 1;
             tenues[i].type = n->type;
+            tenues[i].touches = b;
             tenues[i].x = n->x;
             tenues[i].y = n->y;
             tenues[i].debut = n->coup;
@@ -143,6 +145,15 @@ static void tenir(const Note *n)
 }
 
 static int points_tenue(s32 duree) { return duree / (SECONDE / 30) * 10; }  // 300 per second
+
+static u16 touches(int type, Note *const *g, int nb)
+{
+    u16 b = boutons[type];
+    for (int i = 0; i < nb && type < GLISSE_G; i++)
+        if (g[i]->type >= GLISSE_G)
+            b &= ~boutons[g[i]->type];
+    return b;
+}
 
 Jugement notes_juger(s32 t, u16 appuis)
 {
@@ -155,19 +166,20 @@ Jugement notes_juger(s32 t, u16 appuis)
     if (!nb)
         return j;
     float reste = (g[0]->coup - t) / (float)SECONDE;
-    u16 utiles = FACES, deja = 0;
+    u16 utiles = notes_toutes(), deja = 0;
     for (int i = 0; i < nb; i++) {
         Note *n = g[i];
         const float *f = n->type >= GLISSE_G ? glissades : tables->notes.fenetres;
+        const u16 b = touches(n->type, g, nb);
         j.x += n->x / nb;
         j.y += n->y / nb;
         if (n->type >= GLISSE_G) {
             j.glisse = 1;
-            utiles |= GAUCHES | DROITES;
+            utiles |= boutons[GLISSE_G] | boutons[GLISSE_D];
         }
         if (n->frappe)
-            deja |= BOUTONS[n->type];
-        for (int k = 0; k < 4 && !n->frappe && appuis & BOUTONS[n->type]; k++)
+            deja |= b;
+        for (int k = 0; k < 4 && !n->frappe && appuis & b; k++)
             if (reste <= f[k] && reste >= -f[k]) {
                 n->frappe = k + 1;
                 touchees++;
@@ -194,7 +206,7 @@ Jugement notes_juger(s32 t, u16 appuis)
         if (g[i]->tenue > 0)
             j.maximum += points_tenue(g[i]->tenue) + 200;
         if (j.code < COOL_FAUX)
-            tenir(g[i]);
+            tenir(g[i], touches(g[i]->type, g, nb));
         else if (j.code < WORST && !g[i]->frappe)
             notes_effet(4, g[i]->x, g[i]->y, t);
     }
@@ -208,7 +220,7 @@ GainTenue notes_tenir(s32 t, u16 tenus)
         if (!tenues[i].active)
             continue;
         s32 duree = tenues[i].fin - tenues[i].debut, s = t - tenues[i].debut;
-        int lachee = !(tenus & BOUTONS[tenues[i].type]), menee = s >= duree || (lachee && s >= duree - RELACHE);
+        int lachee = !(tenus & tenues[i].touches), menee = s >= duree || (lachee && s >= duree - RELACHE);
         int p = menee ? points_tenue(duree) + 200 : points_tenue(s < 0 ? 0 : s);
         g.points += p - tenues[i].points;
         tenues[i].points = p;
@@ -240,14 +252,14 @@ u16 notes_demonstration(s32 t, int maladroite)
     if (!maladroite) {
         u16 tous = 0;
         for (int i = 0; i < nb; i++)
-            tous |= BOUTONS[g[i]->type];
+            tous |= touches(g[i]->type, g, nb);
         return t >= n->coup ? tous : 0;
     }
     // tests: delays and errors derived from the date of the note, so always the same
     u32 h = (u32)n->coup * 2654435761u >> 16;
     if (t < n->coup + ((s32)(h % 29) - 13) * (SECONDE / 100))
         return 0;
-    return BOUTONS[(n->type + (h % 7 == 0)) & 3];
+    return boutons[(n->type + (h % 7 == 0)) & 3];
 }
 
 u16 notes_a_tenir(void)
@@ -255,7 +267,7 @@ u16 notes_a_tenir(void)
     u16 b = 0;
     for (int i = 0; i < TENUES_MAX; i++)
         if (tenues[i].active)
-            b |= BOUTONS[tenues[i].type];
+            b |= tenues[i].touches;
     return b;
 }
 
@@ -290,12 +302,12 @@ static void trainee(Chaine *c, const Note *n, float s, float fondu)
     c->p->dw[1] = 0x512;
     c->p++;
     for (int i = 0; i < PAIRES; i++) {
-        float x, y, k2 = i / (float)PAIRES, a = i ? 1 - k2 * k2 * k2 : 0;  // solid near the note, then fades out
-        float avant = s - i / 24.0f;
+        float x, y, k2 = i / (float)PAIRES, a = !i ? 0 : i < PAIRES / 2 ? 1 : (PAIRES - 1 - i) / 10.0f;  // solid near the note, then fades out
+        float avant = s - i / 30.0f;
         place(n, avant > 0 ? avant : 0, &x, &y);
         a *= 1 - fondu;
         for (int j = 0; j < 2; j++) {
-            float cote = (j ? -large : large) * (1 - k2 / 3);
+            float cote = j ? -large : large;
             float *f = (float *)c->p;
             u32 *e = (u32 *)c->p;
             f[0] = u0 + 1 - k2;
@@ -402,20 +414,50 @@ static void ajouts_debut(Chaine *c)
 
 static void objet(Chaine *c, Scene *s, const Mat4 vp, int groupe, float t, float x, float y, float echelle)
 {
-    Mat4 m = {{echelle, 0, 0, 0}, {0, echelle, 0, 0}, {0, 0, echelle, 0}, {x, y, 0, 1}};
+    // these models have relief: as on the PSP they stay upright and turn around their point to face the eye
+    float d = echelle / sqrtf(x * x + y * y + RECUL * RECUL), h = 1 / sqrtf(x * x + RECUL * RECUL), dx = -x * d, dy = -y * d, dz = RECUL * d;
+    Mat4 m = {{echelle * RECUL * h, 0, echelle * x * h, 0}, {dy * x * h, (dz * RECUL - dx * x) * h, -dy * RECUL * h, 0}, {dx, dy, dz, 0}, {x, y, 0, 1}};
     scene_dessiner(s, c, vp, &(Dessin){groupe, t, m, NULL});
 }
 
-static float arrivee(float age) { return age < 0.3f ? 1.4f - 0.4f * age / 0.3f : 1; }  // a target arrives large and settles
+static float arrivee(float age) { return age > 0.06f && age < 0.26f ? 1.3f : 1; }  // a target is larger for a fifth of a second
 
-void notes_dessiner(Chaine *c, s32 t)
+static int n_faits;  // effects already drawn in this frame, or over
+
+static void dessiner_effets(Chaine *c, const Mat4 vp, s32 t, s32 avant)  // those that started before this date
+{
+    for (; n_faits < n_effets && effets[n_faits].debut < avant; n_faits++) {
+        const int type = effets[n_faits].type;
+        const float x = effets[n_faits].x, y = effets[n_faits].y, s = (t - effets[n_faits].debut) / (float)SECONDE;
+        if (s < 0)
+            continue;
+        if (type < EFFET_GLISSE_G)  // the burst of the combo is right in front of the eye, hence very large
+            objet(c, &effets_scenes[type], vp, 0, s, (x - 240) / pixels, (136 - y) / pixels, type == EFFET_COMBO ? RECUL : 1);
+        else {  // the arrow shoots off in its direction while fading out
+            float sens = type == EFFET_GLISSE_D ? -1 : 1, a = 1 - s / DUREE_GLISSE, d = 90 * (1 - a * a);
+            ajouts_debut(c);
+            aff_melange(c, 1);
+            for (int k = 0; k < 3; k++)
+                poser(c, A_VOL, x - sens * d * (1 - 0.25f * k), y, 32, 32, (0.5f + 0.2f * s) * sens, 0, 0xFFE0A0, a * (1 - 0.3f * k));
+            aff_melange(c, 0);
+        }
+    }
+}
+
+void notes_dessiner(Chaine *c, s32 t, int effets_seuls)
 {
     Mat4 vp;
     const float oeil[3] = {0, 0, RECUL}, centre[3] = {0, 0, 0};
     Note *ordre[NOTES_MAX];
     int nb = 0, neuf = 0;  // neuf: there is something other than the original notes
+    int garde = 0;
+    n_faits = 0;
+    for (int i = 0; i < n_effets; i++)
+        if ((t - effets[i].debut) / (float)SECONDE < (effets[i].type >= EFFET_GLISSE_G ? DUREE_GLISSE : frappes[effets[i].type]))
+            effets[garde++] = effets[i];
+    n_effets = garde;
     // from the oldest to the most recent
-    for (int i = 0; i < NOTES_MAX; i++) {
+    for (int i = 0; i < NOTES_MAX && !effets_seuls; i++) {
         if (!notes[i].active || notes[i].frappe || t < notes[i].debut)
             continue;
         int k = nb++;
@@ -459,22 +501,23 @@ void notes_dessiner(Chaine *c, s32 t)
         trainee(c, ordre[i], age[i], fondu[i]);
     for (int i = 0; i < nb; i++) {
         const Note *n = ordre[i];
-        float x = (ici[i][0] - 240) / pixels, y = (136 - ici[i][1]) / pixels;
-        if (fondu[i] < 1 && n->type < GLISSE_G) {
-            place(n, age[i], &x, &y);
-            objet(c, &cibles, vp, 5 + n->type, age[i] * 2 / n->vol, x, y, 1 - fondu[i]);
-        }
-    }
-    for (int i = 0; i < nb; i++) {
-        const Note *n = ordre[i];
         float x = (n->x - 240) / pixels, y = (136 - n->y) / pixels;
         float e = fondu[i] > 0 ? 1 - fondu[i] : arrivee(age[i]);
         if (e > 0 && n->type < GLISSE_G)
             objet(c, &cibles, vp, 1 + n->type, age[i] / n->vol, x, y, e);
-        if (age[i] < eclat)
-            objet(c, &cibles, vp, 0, age[i], x, y, 1);
     }
-    for (int i = 0; i < TENUES_MAX; i++)
+    for (int i = 0; i < nb; i++) {  // the notes fly in front of the targets; the most recent things are in front of the others
+        const Note *n = ordre[i];
+        float x, y;
+        dessiner_effets(c, vp, t, n->debut);
+        if (fondu[i] < 1 && n->type < GLISSE_G) {
+            place(n, age[i], &x, &y);
+            objet(c, &cibles, vp, 5 + n->type, age[i] * 2 / n->vol, x, y, 1 - fondu[i]);
+        }
+        if (age[i] < eclat)
+            objet(c, &cibles, vp, 0, age[i], (n->x - 240) / pixels, (136 - n->y) / pixels, 1);
+    }
+    for (int i = 0; i < TENUES_MAX && !effets_seuls; i++)
         neuf |= tenues[i].active;
     if (neuf) {
         ajouts_debut(c);
@@ -498,7 +541,7 @@ void notes_dessiner(Chaine *c, s32 t)
                 anneau(c, ici[i][0], ici[i][1], 17 * reste, 5, 0, teinte(n->type), reste);
         }
         // held notes: the note stays on its target, its ring burns down like a fuse
-        for (int i = 0; i < TENUES_MAX; i++) {
+        for (int i = 0; i < TENUES_MAX && !effets_seuls; i++) {
             if (!tenues[i].active)
                 continue;
             float part = (t - tenues[i].debut) / (float)(tenues[i].fin - tenues[i].debut), x = tenues[i].x, y = tenues[i].y;
@@ -517,25 +560,7 @@ void notes_dessiner(Chaine *c, s32 t)
                 poser(c, A_VOL, x, y, 32, 32, tenues[i].type == GLISSE_D ? -0.5f : 0.5f, 0, 0xFFFFFF, 1);
         }
     }
-    int garde = 0;
-    for (int i = 0; i < n_effets; i++) {
-        float s = (t - effets[i].debut) / (float)SECONDE;
-        int glisse = effets[i].type >= EFFET_GLISSE_G;
-        if (s >= (glisse ? DUREE_GLISSE : frappes[effets[i].type]))
-            continue;
-        if (s >= 0 && !glisse)
-            objet(c, &effets_scenes[effets[i].type], vp, 0, s, (effets[i].x - 240) / pixels, (136 - effets[i].y) / pixels, 1);
-        else if (s >= 0) {  // the arrow shoots off in its direction while fading out
-            float sens = effets[i].type == EFFET_GLISSE_D ? -1 : 1, a = 1 - s / DUREE_GLISSE, d = 90 * (1 - a * a);
-            ajouts_debut(c);
-            aff_melange(c, 1);
-            for (int k = 0; k < 3; k++)
-                poser(c, A_VOL, effets[i].x - sens * d * (1 - 0.25f * k), effets[i].y, 32, 32, (0.5f + 0.2f * s) * sens, 0, 0xFFE0A0, a * (1 - 0.3f * k));
-            aff_melange(c, 0);
-        }
-        effets[garde++] = effets[i];
-    }
-    n_effets = garde;
+    dessiner_effets(c, vp, t, t + 1);
 }
 
 void notes_chemin(Chaine *c, const NotePosee *l, int n)

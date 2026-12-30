@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "editeur.h"
 #include "camera.h"
 #include "fenetre.h"
@@ -355,9 +355,9 @@ static int sauver_suite(void)
 {
     static const char *const ETATS[] = {[CARTE_PRETE] = "Saved!", [CARTE_ABSENTE] = "No memory card!", [CARTE_VIERGE] = "Card not formatted!", [CARTE_PLEINE] = "Memory card full!",
                                         [CARTE_ERREUR] = "Saving failed!"};
-    int e = sauvegarde_carte(), quitter = sauve == 2;
     if (sauvegarde_occupee())
         return EDITEUR_RIEN;
+    int e = sauvegarde_carte(), quitter = sauve == 2;       // once it is over: before, it is still the state left by another save
     sauve = 0;
     dire(ETATS[e]);
     bruit_jouer(e == CARTE_PRETE ? BRUIT_BON_RANG : BRUIT_RETOUR);

@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """The lyrics on the screen. The scripts only say when to show line 1, line 2...: the words come from text files that the person fills in, or
 else from the program of their image, if it can be read as it is. The tool has none of its own.
 

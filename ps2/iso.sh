@@ -1,5 +1,5 @@
 #!/bin/bash
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 # Compiles and builds the ISO, donnees/iso_ps2/portage.iso. The data comes from outils/fabriquer.py tout.
 cd "$(dirname "$0")/.." || exit 1
 sortie=$("$(command -v make || echo /c/msys64/usr/bin/make)" -C ps2 -j8 2>&1); etat=$?

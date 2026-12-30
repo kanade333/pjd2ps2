@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Our rules: required accuracy, scoring, gauge, pace, and what opens up over the course of a new game ("To unlock" option).
 
 The lists follow the field order of TablesNotes, TablesGains and TablesRythme (ps2/src/formats.h)."""
@@ -54,20 +54,26 @@ def tenue(n):
     return [(chanson, -1, niveau, RANG, STANDARD + n % 2), (chanson, -1, PEU_IMPORTE, *plus)]
 
 
+LOTS = chambre.STYLES + chambre.OBJETS                       # for the room
+OFFERTS = {0, chambre.STYLES, chambre.STYLES + chambre.TABLE, chambre.STYLES + chambre.TABLE + chambre.MUR}    # one room style and three items
+
+
+def tirages():
+    """The other prizes for the room, in the five lists they are drawn from: three for a GREAT, the rarest one first, then two for any clear"""
+    reste = [x for x in range(LOTS) if x not in OFFERTS]
+    return [reste[i::5] for i in range(5)]
+
+
 def gains():
     suites = [(k, 0, k + AU_DEPART) for k in range(chansons.NOMBRE - AU_DEPART)]
-    lots = chambre.STYLES + chambre.OBJETS
-    offerts = {0, chambre.STYLES, chambre.STYLES + chambre.TABLE, chambre.STYLES + chambre.TABLE + chambre.MUR}    # one room style and three items
-    reste = [x for x in range(lots) if x not in offerts]
-    tirages = [reste[i::5] for i in range(5)]
     groupes = list(range(costumes.NOMBRE - 8, costumes.NOMBRE))   # six groups of six songs, then all of them on NORMAL, all of them on HARD
     images, part = 137, 28                                  # the gallery ones after the loading screens: five songs each open a share of them
     debut = 2 + 59
     cinq = [(5 + 7 * i, debut + part * i, min(debut + part * (i + 1), debut + images)) for i in range(5)]
     return [len(suites), [suites + [(0, 0, 0)] * (40 - len(suites))], [tenue(n) for n in range(costumes.NOMBRE)],
             [k // 6 + 1 for k in range(chansons.NOMBRE)], groupes, 0, 1,
-            [(len(t), t, [0] * (28 - len(t))) for t in tirages], 40, 65, 90, 50,
+            [(len(t), t, [0] * (28 - len(t))) for t in tirages()], 40, 65, 90, 50,
             0, 0, debut + 120,                              # no item gives a gallery picture; the last 17 ones show posters
             cinq, DEMONSTRATION,
-            [int(k < AU_DEPART) for k in range(chansons.NOMBRE)], [int(x in offerts) for x in range(lots)],
+            [int(k < AU_DEPART) for k in range(chansons.NOMBRE)], [int(x in OFFERTS) for x in range(LOTS)],
             [int(n < 4) for n in range(costumes.NOMBRE)], 0, [int(n < debut and n != 1) for n in range(198)], 0, 0]

@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "pv.h"
 #include "camera.h"
 #include "fichiers.h"
@@ -20,6 +20,7 @@ static const EffetFichier *regles;
 static int n_effets, main_micro, cadre, n_plans;
 static const PlanFichier *plans;
 static const ClipFichier *clip;     // NULL: a song of the game
+static int edite;                   // it is that of a level of the PSP's editor: nothing of what we added to the others, everything as on the PSP
 static Scene places[CLIP_DECORS];   // its 3D stages; the others are images
 enum { DECORS_3D = 32, DECORS_ATTENTE = 91, NOS_DECORS = 1000 };  // those we draw ourselves are in the song's pack
 // What Miku wears, in the added songs: one group per state. DOS: the same thing sorted for a camera behind her
@@ -38,16 +39,19 @@ static struct {
     float place[3], angle, hauteur;                   // of Miku; height of her shadow
     int rang;                                         // order of appearance
     struct { int actif, rang; s32 debut; float place[3]; } effets[EFFETS_MAX];
-    int poignees[POIGNEES];                           // effect started under this number, -1: start refused
+    int poignees[POIGNEES];                           // effect started under this number, -1: none yet, or start refused
     struct { int visible, rang; s32 debut; float duree; int vers; } images[IMAGES_MAX];
     // added songs: slot of the dance, its speed, its progress at the last speed change; path of the camera
     int place_danse;
+    int cache;                                        // she is not shown to a camera too close to her
     float vitesse, avance;
     struct { int actif; s32 debut; float duree, de[9], vers[9]; } trajet;
     struct { int genre, suivant; s32 debut; float s; int ferme; } ailes;  // genre 0 = absent, otherwise 1 + A_OUVRE...
     struct { int visible; s32 debut; float s; } aureole;
     struct { s32 debut; float duree, de, vers; int suivre; } envol;
 } etat;
+
+int pv_uni;
 
 int pv_init(void)
 {
@@ -126,12 +130,14 @@ static int clip_decor(int place)
     return planche_charger(&images[place], nom);
 }
 
-int pv_clip(const ClipFichier *c, const ChansonFichier *chanson)
+int pv_clip(const ClipFichier *c, const ChansonFichier *chanson, int psp)
 {
     int ok = 1;
     if (!habiller("danses.dan", "danses%d.dan", 0))
         return 0;
     clip = c;
+    edite = psp;
+    scene_garder = !edite;      // our own sets were drawn without this limit of the PSP
     cadre = n_plans = 0;
     main_micro = -1;
     regles = DANS(chanson, chanson->effets, EffetFichier);
@@ -148,6 +154,7 @@ int pv_clip(const ClipFichier *c, const ChansonFichier *chanson)
 
 void pv_liberer(void)
 {
+    scene_garder = edite = 0;
     clip = NULL;
     for (int i = 0; i < CLIP_DECORS; i++)
         scene_liberer(&places[i]);
@@ -162,12 +169,15 @@ void pv_liberer(void)
 void pv_debut(void)
 {
     memset(&etat, 0, sizeof etat);
+    memset(etat.poignees, -1, sizeof etat.poignees);  // as in the game: ending a number never used ends every effect (song 3)
     visage_debut(&miku_visage);
     etat.oeil[1] = 4;
     etat.oeil[2] = 14;
     etat.cible[1] = 4;
     etat.miku = etat.micro = 1;
     etat.vitesse = 1;
+    etat.place_danse = edite ? -1 : 0;
+    etat.cache = edite;
     etat.ombre = clip != NULL;
     etat.hauteur = tables->clip.ombre;
 }
@@ -271,9 +281,11 @@ void pv_commande(int code, const s32 *p, s32 date)
         break;
     }
     case CMD_DECOR:
-        if (p[0] == etat.decor.numero)
+        if (pv_uni || p[0] == etat.decor.numero)
             break;
         etat.decor = (Depuis){p[0], date};
+        for (int i = 0; edite && i < IMAGES_MAX; i++)  // a hard cut
+            etat.images[i].visible = 0;
         if (p[0] > 0 && p[0] <= IMAGES_MAX && images[p[0] - 1].f) {
             etat.images[p[0] - 1].visible = 0;
             fondu(p[0] - 1, 0, 1, date);
@@ -286,6 +298,8 @@ void pv_commande(int code, const s32 *p, s32 date)
         fondu(p[0] - 1, p[1] * 0.001f, 0, date);
         break;
     case CMD_DECOR_CACHE:
+        if (edite)  // the stage comes right after: if it is the same one, it goes on
+            break;
         for (int i = 0; i < IMAGES_MAX; i++)
             if (p[0] <= 0 || i == p[0] - 1)
                 etat.images[i].visible = 0;
@@ -315,6 +329,8 @@ void pv_commande(int code, const s32 *p, s32 date)
         break;
     case CMD_MIKU_VISIBLE:
         etat.miku = p[0] == 1;
+        if (!clip || edite)
+            etat.ombre = etat.miku;  // the shadow goes and comes back with her
         break;
     case CMD_MIKU_OMBRE:
         etat.ombre = p[0] == 1;
@@ -333,10 +349,12 @@ void pv_commande(int code, const s32 *p, s32 date)
         etat.origine = (Depuis){p[0], date};
         break;
     case CMD_MOUVEMENT:
-        etat.mouvement = (Depuis){p[0], etat.origine.numero == p[0] ? etat.origine.debut : date};
+        if (p[0] != etat.mouvement.numero)  // asking for the dance under way changes nothing
+            etat.mouvement = (Depuis){p[0], etat.origine.numero == p[0] ? etat.origine.debut : date};
         break;
     case CMD_EFFET:
-        effet(p, date);
+        if (!pv_uni)
+            effet(p, date);
         break;
     case CMD_EFFET_FIN: {
         int n = p[0] > 0 && p[0] <= POIGNEES ? etat.poignees[p[0] - 1] : 0;
@@ -411,6 +429,51 @@ void pv_trajet(Mat4 m, const float de[9], const float vers[9], float part)
     camera_droite(m, oeil, cible, haut);
 }
 
+// The same in a level of the PSP's editor, r: from a turned toward b: the two rotations are mixed, then brought back to length 1. It is a little
+// slower at both ends, and a half turn goes by the side of +X
+static void tourner_psp(float *r, const float *a, const float *b, float part)
+{
+    const float c = scal(a, b), PRES = 3e-6f;  // our cosines are that far off
+    float cote[3], demi_s = 1, demi_c = 0;      // of half the angle
+    memcpy(r, a, sizeof cote);
+    if (fabsf(c - 1) <= PRES)
+        return;
+    if (fabsf(c + 1) <= PRES) {
+        const float *x = fabsf(a[0]) < 1 - PRES ? (const float[]){1, 0, 0} : (const float[]){0, 1, 0};
+        for (int i = 0; i < 3; i++)
+            cote[i] = x[i] - a[i] * scal(a, x);
+    } else {
+        for (int i = 0; i < 3; i++)
+            cote[i] = b[i] - a[i] * c;
+        demi_s = sqrtf((1 - c) / 2);
+        demi_c = sqrtf((1 + c) / 2);
+    }
+    normer(cote);
+    const float s = part * demi_s, k = 1 - part + part * demi_c, n = k * k + s * s;
+    for (int i = 0; i < 3; i++)
+        r[i] = (a[i] * (k * k - s * s) + cote[i] * (2 * s * k)) / n;
+}
+
+static void trajet_psp(Mat4 m, const float de[9], const float vers[9], float part)
+{
+    float a[3], b[3], h[3], g[3], sens[3], v[9];
+    float d = ecart(a, de, de + 3), e = ecart(b, vers, vers + 3);
+    memcpy(v, part <= 0 ? de : vers, sizeof v);  // exactly there
+    if (part > 0 && part < 1) {
+        memcpy(h, de + 6, sizeof h);
+        memcpy(g, vers + 6, sizeof g);
+        normer(h);
+        normer(g);
+        tourner_psp(sens, a, b, part);
+        tourner_psp(v + 6, h, g, part);
+        for (int i = 0; i < 3; i++) {
+            v[3 + i] = de[3 + i] + (vers[3 + i] - de[3 + i]) * part;
+            v[i] = v[3 + i] + sens[i] * (d + (e - d) * part);
+        }
+    }
+    camera_droite(m, v, v + 3, v + 6);
+}
+
 // 4:3 without bars shows more than the original above and below
 static int deborder(void) { return ecran_aspect < 1.5f && !cadre && !ecran_cadre; }
 
@@ -426,20 +489,22 @@ static void serrer(Mat4 vp, s32 t)
             vp[j][0] *= g;
             vp[j][1] = vp[j][1] * g + vp[j][3] * d;
         }
+        scene_portee(g);
     }
 }
 
 static void regarder(Mat4 vp, s32 t)
 {
     Mat4 m;
+    scene_portee(1);
     const CameraFichier *c = !etat.film.numero ? NULL :
         scene_camera(&cameras[etat.film.fichier], etat.film.numero, depuis(etat.film.debut, t), m);
     if (c)
         camera_matrice(vp, m, c->fov * 0.017453293f, c->pres, c->loin);
     else {
         if (etat.trajet.actif) {
-            pv_trajet(m, etat.trajet.de, etat.trajet.vers,
-                      etat.trajet.duree > 0 ? depuis(etat.trajet.debut, t) / etat.trajet.duree : 1);
+            (edite ? trajet_psp : pv_trajet)(m, etat.trajet.de, etat.trajet.vers,
+                                             etat.trajet.duree > 0 ? depuis(etat.trajet.debut, t) / etat.trajet.duree : 1);
             m[3][1] += etat.envol.suivre ? hauteur(t) : 0;
         } else
             camera_regard(m, etat.oeil, etat.cible, 0);
@@ -473,6 +538,17 @@ static void illustrations(Chaine *c, s32 t)
         plan_fin();
 }
 
+// Time of the colors of a stage or an effect, `s` seconds after its start: on the PSP only the colors obey the duration of the whole, the
+// nodes go on and each loops, or stops, by itself. Never 0, which means the same time as the nodes
+static float couleurs(float s, float duree, int mode)
+{
+    if (mode == EFFET_BOUCLE)
+        s = duree > 0 ? fmodf(s, duree) : s;
+    else if (mode != EFFET_UNE_FOIS && s > duree)
+        s = mode == EFFET_LIBRE ? duree : 0;
+    return s > 1e-6f ? s : 1e-6f;
+}
+
 static void dessiner_effets(Chaine *c, const Mat4 vp, int couche, s32 t)
 {
     int ordre[EFFETS_MAX], n = 0;
@@ -492,14 +568,15 @@ static void dessiner_effets(Chaine *c, const Mat4 vp, int couche, s32 t)
         int i = ordre[k];
         const float *p = etat.effets[i].place;
         float s = depuis(etat.effets[i].debut, t);
-        if (regles[i].mode == EFFET_BOUCLE && regles[i].duree > 0)
+        float teintes = clip ? 0 : couleurs(s, regles[i].duree, regles[i].mode);
+        if (clip && regles[i].mode == EFFET_BOUCLE && regles[i].duree > 0)
             s = fmodf(s, regles[i].duree);
         Mat4 m = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {p[0], p[1], p[2], 1}}, v;
         memcpy(v, vp, sizeof v);
         if (couche == ECRAN && deborder())  // the fades barely extend past 16:9: 4:3 has to be covered
             for (int j = 0; j < 4; j++)
                 v[j][1] = v[j][1] * (1.08f + regles[i].rallonge / 100.0f) - v[j][3] * regles[i].montee / 100 * (HAUTEUR / 2) / 2047;
-        scene_dessiner(&effets, c, v, &(Dessin){i, s, m, NULL, couche != ECRAN});
+        scene_dessiner(&effets, c, v, &(Dessin){i, s, m, NULL, couche != ECRAN, 0, teintes});
     }
 }
 
@@ -529,36 +606,49 @@ static void miku(Chaine *c, const Mat4 vp, s32 t)
 {
     float s = etat.avance + depuis(etat.mouvement.debut, t) * etat.vitesse;
     Attitude a = {danse_corps, danse_tete, etat.mouvement.numero, s, 0, 0, 1,
-                  {etat.place[0], etat.place[1] + hauteur(t), etat.place[2]}, etat.angle, etat.ombre, !etat.miku, etat.hauteur,
-                  ailes.f ? accroches : NULL};
+                  {etat.place[0], etat.place[1] + hauteur(t), etat.place[2]}, etat.angle, etat.ombre && !pv_uni, !etat.miku, etat.hauteur,
+                  ailes.f ? accroches : NULL, etat.cache};
     suivre_ailes(t);
     etat.aureole.s = depuis(etat.aureole.debut, t);
     if (miku_dessiner(c, vp, &a, t) && micro.f && main_micro >= 0 && etat.micro)
         scene_dessiner(&micro, c, vp, &(Dessin){-1, a.s, (const float (*)[4])miku_os[main_micro], NULL});
 }
 
+// Without a stage: she, what is see-through in her costume, her shadow
+static void miku_seule(Chaine *c, const Mat4 vp, s32 t)
+{
+    miku(c, vp, t);
+    scene_transparents(c);
+    miku_ombre(c, vp);
+}
+
 void pv_dessiner(Chaine *c, s32 t)
 {
     Mat4 vp, plein, fixe;
     int bande = (HAUTEUR - HAUTEUR * ecran_aspect / ASPECT_JEU) / 2;
-    bande = bande > 0 && (cadre || ecran_cadre) ? bande : 0;
+    const int image = edite && (u32)(etat.decor.numero - 1) < IMAGES_MAX && images[etat.decor.numero - 1].f;     // she does not go past its edges
+    bande = bande > 0 && (cadre || ecran_cadre || image) ? bande : 0;
     regarder(vp, t);
     scene_ecran(c);
     if (bande)
         aff_cadre(c, bande, HAUTEUR - bande);
     illustrations(c, t);
     int n = etat.decor.numero - 1;
+    const int perso = clip && !edite;
     Scene *lieu = !clip ? &decor : (u32)n < CLIP_DECORS ? &places[n] : &places[0];
     if (clip && n >= 0)
         n = 0;  // one scene per stage
     if (lieu->f && n >= 0 && (u32)n < lieu->f->n_groupes) {
         float s = depuis(etat.decor.debut, t), d = lieu->groupes[n].duree;
         aff_test(c, TEST_SANS_ALPHA);
-        scene_dessiner(lieu, c, vp, &(Dessin){n, d > 0 ? fmodf(s, d) : s, NULL, NULL, 1});
+        scene_dessiner(lieu, c, vp, &(Dessin){n, perso && d > 0 ? fmodf(s, d) : s, NULL, NULL, 1, 0, perso ? 0 : couleurs(s, d, EFFET_BOUCLE)});
     }
     dessiner_effets(c, vp, FOND, t);
-    scene_transparents(c);
+    if (perso)  // our own stages were set with her over everything
+        scene_transparents(c);
     miku(c, vp, t);
+    scene_transparents(c);
+    miku_ombre(c, vp);
     dessiner_effets(c, vp, DEVANT, t);
     scene_transparents(c);
     mat_identite(plein);  // the screen effects are placed in the camera's coordinates
@@ -575,9 +665,10 @@ void pv_fin(int rang)
 {
     const PoseFichier *p = &tables->clip.poses[rang];
     rang_fin = rang;
+    pv_uni = 0;
     pv_debut();
     etat.ombre = 1;
-    etat.micro = 0;
+    etat.micro = etat.cache = 0;
     etat.mouvement = (Depuis){rang ? 105 - rang : 100, 0};
     for (int i = 0; i < 2; i++)
         visage_commande(&miku_visage, CMD_MAIN, (s32[]){i, p->mains[i]}, 0);
@@ -606,7 +697,7 @@ static void toile(Chaine *c, int groupe, float etirer, float s, const Mat4 vp, c
         memcpy(f, vp, sizeof f), memcpy(n, m, sizeof n);
     scene_oeil(n);
     aff_test(c, groupe ? TEST_SANS_ALPHA : TEST_PLAT);
-    scene_dessiner(&decor_fin, c, f, &(Dessin){groupe, d > 0 ? fmodf(s, d) : s, NULL, NULL});
+    scene_dessiner(&decor_fin, c, f, &(Dessin){groupe, d > 0 ? fmodf(s, d) : s, NULL, NULL, groupe != 0});  // the beam of light goes over her: miku_seule
 }
 
 void pv_fin_dessiner(Chaine *c, s32 t)
@@ -623,44 +714,35 @@ void pv_fin_dessiner(Chaine *c, s32 t)
     scene_ecran(c);
     toile(c, !rang_fin, ecran_aspect < 1.5f ? TOILE_PLEINE : 1, s, vp, m);
     scene_oeil(m);
-    miku(c, vp, t);
+    miku_seule(c, vp, t);
 }
 
-int pv_mannequin(int montrer)
+int pv_flotter(int montrer)
 {
     deshabiller();
     if (!montrer)
-        return 0;
-    if (!habiller("repos.dan", "repos%d.dan", 0)) {
+        return 1;
+    if (!habiller("flotte.dan", "flotte%d.dan", 0)) {
         deshabiller();
         return 0;
     }
+    clip = NULL;
     pv_debut();
-    etat.ombre = 1;
-    etat.hauteur = 0.05f;
-    etat.micro = 0;
+    etat.ombre = etat.micro = 0;
+    etat.place[1] = 0.01f;
+    visage_commande(&miku_visage, CMD_EXPRESSION, (s32[]){13}, 0);  // first: it opens the eyes again
+    visage_commande(&miku_visage, CMD_YEUX, (s32[]){1, 0}, 0);
+    visage_commande(&miku_visage, CMD_BOUCHE, (s32[]){6, 0}, 0);
+    visage_commande(&miku_visage, CMD_REGARD, (s32[]){8, 0, 1000}, 0);
     for (int i = 0; i < 2; i++)
         visage_commande(&miku_visage, CMD_MAIN, (s32[]){i, 0}, 0);
     return 1;
 }
 
-void pv_mannequin_dessiner(Chaine *c, s32 t, float angle)
+void pv_flotter_dessiner(Chaine *c, const Mat4 vp, s32 t)
 {
-    Mat4 vp, m;
-    camera_regard(m, (float[]){0, 4.6f, 15}, (float[]){0, 3.7f, 0}, 0);
-    camera_matrice(vp, m, FOV_JEU, PRES_JEU, LOIN_JEU);
-    for (int i = 0; i < 4; i++)
-        vp[i][0] += 0.42f * (LARGEUR / 2) / 2047 * vp[i][3];  // in the right half of the screen
-    scene_ecran(c);
-    toile(c, 0, TOILE_PLEINE, t / (float)SECONDE, vp, m);
-    scene_oeil(m);
-    const float *h = danse_corps ? DANS(danse_corps, danse_mouvement(danse_corps, 0)->racines, Vec4)[0] : NULL;
-    if (!h)
-        return;
-    etat.angle = angle;  // she turns around her hips
-    etat.place[0] = -h[0] * cosf(angle) - h[2] * sinf(angle);
-    etat.place[2] = h[0] * sinf(angle) - h[2] * cosf(angle);
-    miku(c, vp, t);
+    if (danse_corps)
+        miku_seule(c, vp, t);
 }
 
 void pv_portrait(Chaine *c, s32 t, const s32 v[5])
@@ -679,5 +761,5 @@ void pv_portrait(Chaine *c, s32 t, const s32 v[5])
     camera_matrice(vp, m, FOV_JEU, PRES_JEU, LOIN_JEU);
     scene_ecran(c);
     scene_oeil(m);
-    miku(c, vp, t);
+    miku_seule(c, vp, t);
 }

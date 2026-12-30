@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "affichage.h"
 #include "secours.h"
 #include <math.h>
@@ -38,7 +38,7 @@ Mesures aff_mesures;
 float aff_taille = 1;
 int aff_compter, aff_sale;
 static Chaine chaines[2];
-static int courante, en_cours;
+static int courante, en_cours, ouverte;
 static u32 t_envoi, t_debut;
 
 void ch_ouvrir(Chaine *c)
@@ -89,6 +89,8 @@ void aff_attendre(void)
     aff_mesures.dessin = cycles() - t_envoi;
     en_cours = 0;
 }
+
+int aff_en_cours(void) { return ouverte; }
 
 static void finir(Chaine *c)
 {
@@ -184,6 +186,7 @@ static void compter(Chaine *c);
 Chaine *aff_debut(u8 r, u8 v, u8 b)
 {
     Chaine *c = &chaines[courante];
+    ouverte = 1;
     t_debut = cycles();
     aff_mesures.copies = 0;
     c->p = c->debut;
@@ -274,6 +277,7 @@ void aff_fin(void)
     graph_set_framebuffer_filtered(P_IMAGE(1 - courante) * 2048, LARGEUR, GS_PSM_32, 0, 0);
     envoyer(&chaines[courante]);
     courante ^= 1;
+    ouverte = 0;
     aff_mesures.images++;
     secours_vivant();
 }
@@ -323,7 +327,7 @@ static void compter(Chaine *c)
 // and evicts the oldest ones. Everything happens in the display list: what comes before is drawn before the copy.
 #define PLACES 1024
 static TextureFichier *presentes[PLACES];
-static u32 premiere, derniere, tete = P_TEXTURES * 32;
+static u32 premiere, derniere, base = P_TEXTURES * 32, tete = P_TEXTURES * 32;
 
 static int chasser(u32 debut, u32 fin)
 {
@@ -341,7 +345,7 @@ static void loger(Chaine *c, TextureFichier *t)
     if (tete + n > 16384) {
         while (chasser(tete, 16384))
             ;
-        tete = P_TEXTURES * 32;
+        tete = base;
     }
     while (chasser(tete, tete + n))
         ;
@@ -372,7 +376,55 @@ void aff_textures_vider(void)
     while (chasser(0, 16384))
         ;
     premiere = derniere = 0;
-    tete = P_TEXTURES * 32;
+    tete = base;
+}
+
+// The whole screen with this picture of the video memory, dot for dot
+static void recopier(Chaine *c, int page, int psm, int x0, int y0)
+{
+    ch_reg(c, GS_REG_TEXFLUSH, 0);
+    ch_reg(c, GS_REG_TEX0_1, GS_SET_TEX0(page * 32, LARGEUR / 64, psm, 10, 9, 0, 1, 0, 0, 0, 0, 0));
+    ch_reg(c, GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 0, 0, 0, 0, 0));
+    ch_reg(c, GS_REG_CLAMP_1, 0);
+    ch_reg(c, GS_REG_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
+    ch_reg(c, GS_REG_UV, GS_SET_UV(8, 8));
+    ch_reg(c, GS_REG_XYZ2, GS_SET_XYZ(x0, y0, 0));
+    ch_reg(c, GS_REG_UV, GS_SET_UV(LARGEUR * 16 + 8, HAUTEUR * 16 + 8));
+    ch_reg(c, GS_REG_XYZ2, GS_SET_XYZ(x0 + LARGEUR * 16, y0 + HAUTEUR * 16, 0));
+    ch_reg(c, GS_REG_TEX1_1, GS_SET_TEX1(1, 0, 1, 1, 0, 0, 0));
+}
+
+void aff_geler(void)
+{
+    base = P_TEXTURES * 32 + LARGEUR / 64 * (HAUTEUR / 64) * 32;     // in 16 bits, a page is 64 x 64 dots
+    aff_textures_vider();
+    Chaine *c = &chaines[courante];
+    c->p = c->debut;
+    ch_ouvrir(c);
+    ch_reg(c, GS_REG_PRMODECONT, 1);
+    ch_reg(c, GS_REG_FRAME_1, GS_SET_FRAME(P_TEXTURES, LARGEUR / 64, GS_PSM_16, 0));
+    ch_reg(c, GS_REG_ZBUF_1, GS_SET_ZBUF(P_Z, GS_ZBUF_16S, 1));
+    ch_reg(c, GS_REG_XYOFFSET_1, 0);
+    ch_reg(c, GS_REG_SCISSOR_1, GS_SET_SCISSOR(0, LARGEUR - 1, 0, HAUTEUR - 1));
+    ch_reg(c, GS_REG_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
+    recopier(c, P_IMAGE(courante ^ 1), GS_PSM_32, 0, 0);
+    ch_fermer(c);
+    finir(c);
+    envoyer(c);
+    aff_attendre();
+}
+
+void aff_gele(Chaine *c)
+{
+    ch_ouvrir(c);
+    recopier(c, P_TEXTURES, GS_PSM_16, X0, Y0);
+    ch_fermer(c);
+}
+
+void aff_degeler(void)
+{
+    base = P_TEXTURES * 32;
+    aff_textures_vider();
 }
 
 void aff_lier_texture(Chaine *c, TextureFichier *t)

@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Skeletons and animations of the igAnimationDatabase databases."""
 import struct
 
@@ -55,9 +55,10 @@ def reechantillonner(piste, n, ips):
         return [piste.q_const if piste else (0, 0, 0, 1)] * n
     r, Q = [], piste.quats
     for k, f in _instants(piste.temps, n, ips):
-        a, b = Q[k], Q[min(k + 1, len(Q) - 1)]
-        s = -1 if sum(x * y for x, y in zip(a, b)) < 0 else 1
-        r.append(tuple(x * (1 - f) + s * y * f for x, y in zip(a, b)))
+        (a, b, c, d), (e, g, h, i) = Q[k], Q[min(k + 1, len(Q) - 1)]
+        s = -1 if sum((a * e, b * g, c * h, d * i)) < 0 else 1
+        u = 1 - f
+        r.append((a * u + s * e * f, b * u + s * g * f, c * u + s * h * f, d * u + s * i * f))
     return r
 
 

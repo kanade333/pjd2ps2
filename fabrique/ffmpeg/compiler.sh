@@ -1,5 +1,5 @@
 #!/bin/bash
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 # Compiles the tool's small FFmpeg: just enough to read the intro and the music of the game, and the mp3 files of the added songs, under the
 # LGPL 2.1 or later license.
 #   bash fabrique/ffmpeg/compiler.sh ffmpeg-9.1.tar.xz [work folder]      -> fabrique/obj/ffmpeg.exe
@@ -28,8 +28,8 @@ liste() { local genre=$1; shift; for x in "$@"; do printf -- '--enable-%s=%s ' "
     $(liste demuxer mpegps h264 wav adx mp3) \
     $(liste parser h264 adx mpegaudio) \
     $(liste decoder h264 atrac3p adpcm_adx mp3float) \
-    $(liste encoder mpeg2video pcm_s16le) \
-    $(liste muxer mpeg2video pcm_s16le) \
+    $(liste encoder mpeg2video mjpeg pcm_s16le) \
+    $(liste muxer mpeg2video mjpeg pcm_s16le) \
     $(liste filter aresample aformat anull null format scale volume)
 make -j"${TACHES:-$(nproc)}" ffmpeg.exe
 strip -o "$ici/../obj/ffmpeg.exe" ffmpeg.exe

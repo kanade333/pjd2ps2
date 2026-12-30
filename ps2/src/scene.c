@@ -1,5 +1,6 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "scene.h"
+#include "camera.h"
 #include "fichiers.h"
 #include <malloc.h>
 #include <stdlib.h>
@@ -48,7 +49,7 @@ static Place placer(const SequenceFichier *q, const float *cles, float t)
     if (q->mode == ALLER_RETOUR && d > 0) {
         t = fmodf(t, 2 * d);
         t = t > d ? 2 * d - t : t;
-    } else if (q->mode != TENUE && d > 0)
+    } else if (q->mode != TENUE && d > 0 && t > d)  // exactly at the end: still the last key
         t = fmodf(t, d);
     if (n == 1 || t <= cles[0])
         return (Place){0, 0, 0};
@@ -209,6 +210,7 @@ const CameraFichier *scene_camera(Scene *s, int numero, float t, Mat4 m)
 
 void scene_ecran(Chaine *c)
 {
+    scene_portee(1);
     // the picture covers the whole 4096 x 4096 area of the GS: only the triangles that leave it are discarded
     static const float z = 65504.0f / 32;
     float *f = (float *)(c->p + 2);
@@ -382,6 +384,13 @@ static int transformer(Vec4 *r, ACouper *liste, const Vec4 *v, int n, const Mat4
 
 static inline u32 en_entier(float f) { return (u32)(s32)f; }
 
+// The PSP does not clip a triangle that reaches too far: as soon as one corner, in front of the near side, falls more than 2048 dots
+// from the middle of its 480 x 272 picture, the whole triangle is thrown away. A shaft of light seen from too close vanishes that way.
+int scene_garder;
+static float portee[2];
+void scene_portee(float serrage) { portee[0] = 2048 / 240.0f * KX * serrage; portee[1] = 2048 / 240.0f * KY * ecran_aspect * serrage; }
+static inline int trop_loin(const float *v) { return v[2] < v[3] && (fabsf(v[0]) > portee[0] * v[3] || fabsf(v[1]) > portee[1] * v[3]); }
+
 // The VU1 discards the triangles that leave the GS area or pass behind the eye: we clip them here.
 static void reprendre(const PieceFichier *p, const u8 *vif, const u16 *paquets, int nombre, Chaine *c, const Mat4 m, const float *teinte, const float *place)
 {
@@ -414,6 +423,11 @@ static void reprendre(const PieceFichier *p, const u8 *vif, const u16 *paquets, 
             if (p->faces) {
                 float det = A[0] * (B[1] * C[3] - B[3] * C[1]) - A[1] * (B[0] * C[3] - B[3] * C[0]) + A[3] * (B[0] * C[1] - B[1] * C[0]);
                 if ((det > 0) != !!(d & 0x20))
+                    continue;
+            }
+            if (trop_loin(A) || trop_loin(B) || trop_loin(C)) {
+                scene_mesures.jetes++;
+                if (!scene_garder)
                     continue;
             }
             // a vertex behind the eye has its signs flipped: we then test every edge
@@ -534,6 +548,7 @@ typedef struct {
     Scene *s;
     const PieceFichier *p;
     int ou;
+    void (*autre)(Chaine *c);  // not a piece of a scene
 } Attente;
 
 #define ATTENTE_MAX 1024
@@ -660,7 +675,7 @@ void scene_dessiner(Scene *s, Chaine *c, const Mat4 vp, const Dessin *d)
         if (d->sauf >> groupe & 1)
             continue;
         float coul[4] __attribute__((aligned(16)));
-        teinter(coul, s, p, d->t, d->teinte);
+        teinter(coul, s, p, d->couleurs > 0 ? d->couleurs : d->t, d->teinte);
         if (p->melange && coul[3] < 1 / 255.0f)
             continue;  // invisible
         const float (*w)[4] = p->noeud >= 0 ? (const float (*)[4])s->mondes[p->noeud] : d->monde ? d->monde : (const float (*)[4])identite;
@@ -696,11 +711,23 @@ void scene_dessiner(Scene *s, Chaine *c, const Mat4 vp, const Dessin *d)
             x->s = s;
             x->p = p;
             x->ou = ou;
+            x->autre = NULL;
             continue;
         }
         piece(c, s, p, (const float (*)[4])m, coul, place, ou, &bords);
     }
     fermer_reglages(c);
+}
+
+void scene_attendre(const float centre[3], void (*autre)(Chaine *c))
+{
+    if (n_attente >= ATTENTE_MAX)
+        return;
+    Attente *x = &attente[n_attente++];
+    x->distance = 0;
+    for (int k = 0; k < 3; k++)
+        x->distance += (centre[k] - oeil[3][k]) * (centre[k] - oeil[3][k]);
+    x->autre = autre;
 }
 
 static int plus_loin(const void *a, const void *b)
@@ -721,6 +748,11 @@ void scene_transparents(Chaine *c)
     for (int i = 0; i < n_attente; i++) {
         const Attente *x = &attente[ordre[i]];
         Bords b;
+        if (x->autre) {
+            fermer_reglages(c);
+            x->autre(c);
+            continue;
+        }
         if (x->ou != VISIBLE)
             bords_de(&b, (const float (*)[4])x->m);
         piece(c, x->s, x->p, (const float (*)[4])x->m, x->couleur, x->texture, x->ou, &b);

@@ -1,6 +1,6 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // What is seen when things go wrong on a real console: a text to take a picture of (in English, like the menus).
-// In normal times, only "Starting..." before the first frame. The addresses are read with outils/adresses.sh.
+// In normal times, only "Starting..." before the first frame, or nothing if the disc was made that way. The addresses are read with outils/adresses.sh.
 // Nothing here asks the I/O processor for anything: it may be the one that is stuck.
 #pragma once
 

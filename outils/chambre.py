@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Miku's room: room styles, items, activities, markers and music (structures in ps2/src/formats.h).
 
   python -I -X utf8 chambre.py    prints what was read
@@ -98,6 +98,15 @@ def musiques():
     return noms.MUSIQUES
 
 
+def vignettes():
+    """Thumbnail of each prize: a piece of vign0, or 128 + a piece of vign1. Their names say it: place (0 style, 1 to 3 table, 4 wall, 5 and 6 floor), number"""
+    noms = []
+    for i in range(2):
+        lignes = open(fichier(0x69A + 2 * i), encoding="latin1").read().split("\n")[3:]
+        noms += [(x.split()[0], 128 * i + k) for k, x in enumerate(x for x in lignes if x.strip())]
+    return [n for _, n in sorted(noms)]
+
+
 def lire_reperes():
     g = igb.ouvrir(fichier(0x5D7))
     t = {o[2]: o[8] for o in g.objets("igTransform")}
@@ -113,7 +122,7 @@ def reperes(sortie):
     d = open(fichier(0x53), "rb").read()
     vue, lieu = lire_reperes()
     t = exporter_ps2.Tampon()
-    t.ajouter(bytes(144))
+    t.ajouter(bytes(160))
     actes = b""
     for k in range(ACTIVITES + RARES):
         n = f"act{k:02}" if k < ACTIVITES else f"rareact{k - ACTIVITES:02}"
@@ -132,11 +141,16 @@ def reperes(sortie):
     a_objets = liste([texte(x) for x in tous_les_noms()[STYLES:]])
     m = musiques()
     a_musiques = t.ajouter(b"".join(struct.pack("<Ii", a, n) for a, n in [(texte(x), n) for x, n in m]))
+    a_ordre = liste(list(getattr(noms, "ORDRE_MUSIQUES", range(len(m)))))
+    conditions = getattr(noms, "CONDITIONS", [(-1, 0)] * (STYLES + OBJETS))
+    a_lots = t.ajouter(b"".join(struct.pack("<2b", v - 256 if v > 127 else v, -1 if k < 0 else k + 8 * bool(g)) for v, (k, g) in zip(vignettes(), conditions)), 4)
+    a_rangs = liste(list(getattr(noms, "ORDRE_OBJETS", range(STYLES, STYLES + OBJETS))))
     t.aligner(64)
     entete = struct.pack("<4s7I", b"CHB1", len(t.d), a_actes, a_places, a_styles, a_objets, len(m), a_musiques)
     entete += struct.pack("<4f", *struct.unpack_from("<4f", d)) + vue("overcam") + d[16:18] + d[26:31] + d[31:66]
     entete += bytes(noms.PAS)                    # first of the two footstep sounds of each style
-    assert len(entete) <= 144, len(entete)
+    entete += struct.pack("<3I2f", a_ordre, a_lots, a_rangs, *struct.unpack_from("<2f", d, 18))
+    assert len(entete) <= 160, len(entete)
     t.d[:len(entete)] = entete
     open(sortie, "wb").write(t.d)
     print(f"{os.path.basename(sortie)}: {len(t.d)} bytes")

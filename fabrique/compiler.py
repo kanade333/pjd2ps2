@@ -1,15 +1,16 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Builds the Windows tool: a single .exe, with nothing to install. It needs Windows and 64-bit Python, the version named in
-licenses/THIRD-PARTY.txt; nothing else to download.
+licenses/THIRD-PARTY.txt, with Pillow 13.0.0 (pip install pillow==13.0.0).
 
-  python -I -X utf8 fabrique/compiler.py [output.exe]        -> fabrique/obj/pjd2ps2.exe
+  python -I -X utf8 fabrique/compiler.py [output.exe]        -> fabrique/obj/PrimaPort.exe
 
 To do first:
-  ps2/obj/portage.elf        the PS2 program, with "make -C ps2" (see docs/ps2.md); "make -C ps2 VERSION=1.0" for the published one
+  wii/obj/jeu/sys/           the Wii program, with "bash wii/compiler.sh"
+  ps2/obj/portage.elf        the PS2 program, with "make -C ps2" (see docs/ps2.md); "make -C ps2 VERSION=3.0" for the published one
   fabrique/obj/ffmpeg.exe    with fabrique/ffmpeg/compiler.sh
 
 The exe contains an archive, extracted to a temporary folder at each launch: this computer's Python interpreter (python.exe, its
-library, reduced to what is used), the scripts of outils/ that convertir.py needs, the PS2 program, FFmpeg, and their licenses.
+library, reduced to what is used), the scripts of outils/ that convertir.py needs and those of lecture/, the PS2 program, FFmpeg, and their licenses.
 The same files always give the same exe, byte for byte.
 """
 import calendar
@@ -27,6 +28,8 @@ import zipfile
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 PROJET = os.path.dirname(ICI)
+WII = os.path.join(PROJET, "wii")
+OUTIL = os.path.join(PROJET, "save-manager")        # PSP Save Manager, the page of the Tools tab: the same sources as the program of that name
 OUTILS, OBJ = os.path.join(PROJET, "outils"), os.path.join(ICI, "obj")
 CSC = os.path.join(os.environ.get("WINDIR", ""), "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")
 DLLS = os.path.join(sys.base_prefix, "DLLs")
@@ -37,10 +40,14 @@ ECARTES = """tkinter test unittest pydoc doctest pdb lib2to3 ssl _ssl asyncio xm
 turtle turtledemo distutils bz2 lzma compression ctypes decimal _pydecimal _hashlib select selectors tarfile zipfile gzip typing argparse pathlib
 difflib statistics fractions json csv pprint importlib.metadata importlib.resources sysconfig base64 glob gettext tracemalloc py_compile getopt
 numbers secrets hmac _osx_support _aix_support""".split()
+# The modules of lecture/, which take the place of those of outils/ when the program of the image can be read as it is
+LECTURE = "accueil chansons costumes editeur generique noms programme tables".split()
 # Stages and effects of ours that outils/perso.py takes if they are there: the tool has none
 AJOUTS = ["magie"]
 # The added songs that go with the tool (perso/): the sheet, the thumbnail, the title and the music of each. Their own terms: licenses/songs.txt
 CHANSONS = ["theme"]
+# The Wii port also uses Pillow (pictures), and what Pillow needs
+POUR_PILLOW = {"json", "glob", "typing", "base64", "fractions", "decimal", "_pydecimal", "numbers"}
 # What licenses/THIRD-PARTY.txt describes. unicodedata must stay: without it, an error message with accents breaks
 PYD = {"_multiprocessing.pyd", "_queue.pyd", "_socket.pyd", "unicodedata.pyd"}
 
@@ -59,6 +66,18 @@ def modules():
     return r
 
 
+def modules_wii():
+    """The same for wii/outils/convertir_wii.py -> {name: file}"""
+    import site
+    ou = next((d for d in (*site.getsitepackages(), site.getusersitepackages()) if os.path.isdir(os.path.join(d, "PIL"))), "")
+    if not ou or '"13.0.0"' not in open(os.path.join(ou, "PIL", "_version.py"), encoding="utf-8").read():
+        raise SystemExit("Pillow 13.0.0 is needed (licenses/Pillow.txt describes it)")
+    m = modulefinder.ModuleFinder([os.path.join(WII, "outils"), OUTILS, os.path.join(sys.base_prefix, "Lib"), DLLS, ou],
+                                  excludes=[x for x in ECARTES if x not in POUR_PILLOW] + AJOUTS + ["xml", "_decimal", "numpy", "defusedxml", "olefile", "PIL._avif", "PIL._webp", "PIL._imagingcms", "PIL._imagingtk", "PIL._imagingmath", "PIL.ImageTk", "PIL.ImageShow", "PIL.ImageQt", "PIL.ImageCms", "PIL.ImageGrab"])
+    m.run_script(os.path.join(WII, "outils", "convertir_wii.py"))
+    return {n: x.__file__ for n, x in m.modules.items() if x.__file__ and n != "__main__"}
+
+
 def compile_(f, nom):
     """.pyc without a date or a path of this computer"""
     code = compile(open(f, "rb").read(), nom, "exec", dont_inherit=True, optimize=0)
@@ -71,6 +90,16 @@ def archive():
     ajouter = lambda z, nom, d: z.writestr(zipfile.ZipInfo(nom, DATE), d, zipfile.ZIP_DEFLATED, 9)
     lire = lambda *c: open(os.path.join(*c), "rb").read()
     biblio, sortie, scripts, pyd = io.BytesIO(), io.BytesIO(), [], set()
+    nos_wii = []
+    pillow = {}
+    for nom, f in modules_wii().items():
+        ici = os.path.dirname(os.path.abspath(f))
+        if ici == os.path.join(WII, "outils"):
+            nos_wii.append(f)
+        elif nom.split(".")[0] == "PIL":
+            pillow[nom] = f
+        else:
+            tous.setdefault(nom, f)             # Python, or a script of outils/ that both ports use
     with zipfile.ZipFile(biblio, "w") as z:
         for nom, f in sorted(tous.items()):
             if os.path.dirname(os.path.abspath(f)) == OUTILS:
@@ -89,17 +118,30 @@ def archive():
             ajouter(z, "python/" + os.path.basename(f), lire(f))
         ajouter(z, f"python/python{VERSION}._pth", f"python{VERSION}.zip\n.\n".encode())
         ajouter(z, f"python/python{VERSION}.zip", biblio.getvalue())
-        for f in [*scripts, os.path.join(OUTILS, "convertir.py")]:
+        for f in sorted({*scripts, os.path.join(OUTILS, "convertir.py")}):
             ajouter(z, "outils/" + os.path.basename(f), lire(f))
+        for n in LECTURE:
+            ajouter(z, f"lecture/{n}.py", lire(PROJET, "lecture", n + ".py"))
         for n in CHANSONS:
             for f in (n + ".txt", n + ".png", n + "_titre.png", n + ".mp3"):
                 ajouter(z, "chansons/" + f, lire(PROJET, "perso", f))
+        for f in [*sorted(nos_wii), *(os.path.join(WII, "outils", x) for x in ("convertir_wii.py", "vignettes.json", "manettes.png", "auteurs.txt"))]:
+            ajouter(z, "wii/outils/" + os.path.basename(f), lire(f))
+        for f in ("main.dol", "apploader.img", "bi2.bin"):
+            ajouter(z, "wii/sys/" + f, lire(WII, "obj", "jeu", "sys", f))
+        for nom, f in sorted(pillow.items()):       # not in the library archive: Windows cannot load a .pyd from there
+            if f.endswith(".pyd"):
+                ajouter(z, "python/PIL/" + os.path.basename(f), lire(f))
+            else:
+                but = nom.replace(".", "/") + ("/__init__" if nom == "PIL" else "")
+                ajouter(z, "python/" + but + ".pyc", compile_(f, but + ".py"))
         ajouter(z, "portage.elf", lire(PROJET, "ps2", "obj", "portage.elf"))
         ajouter(z, "ffmpeg.exe", lire(OBJ, "ffmpeg.exe"))
         for f in sorted(glob.glob(os.path.join(PROJET, "licenses", "**"), recursive=True)):
             if os.path.isfile(f):
                 ajouter(z, "licenses/" + os.path.relpath(f, os.path.join(PROJET, "licenses")).replace(os.sep, "/"), lire(f))
-    print(f"{len(scripts) + 1} scripts, {len(tous) - len(scripts) - len(pyd)} Python modules, {', '.join(sorted(map(os.path.basename, pyd)))}")
+    print(f"Wii: {len(nos_wii) + 1} scripts, Pillow {len(pillow)} modules")
+    print(f"{len(scripts)} scripts, {len(tous) - len(scripts) - len(pyd)} Python modules, {', '.join(sorted(map(os.path.basename, pyd)))}")
     return sortie.getvalue()
 
 
@@ -126,9 +168,10 @@ def figer(exe):
 
 
 def main():
-    but = os.path.abspath(sys.argv[1]) if sys.argv[1:] else os.path.join(OBJ, "pjd2ps2.exe")
+    but = os.path.abspath(sys.argv[1]) if sys.argv[1:] else os.path.join(OBJ, "PrimaPort.exe")
     for f, quoi in ((CSC, "this step needs Windows and its .NET Framework 4"),
                     (os.path.join(PROJET, "ps2", "obj", "portage.elf"), "to do first: make -C ps2"),
+                    (os.path.join(WII, "obj", "jeu", "sys", "main.dol"), "to do first: bash wii/compiler.sh"),
                     (os.path.join(OBJ, "ffmpeg.exe"), "to do first, in MSYS2: bash fabrique/ffmpeg/compiler.sh ffmpeg-9.1.tar.xz")):
         if not os.path.isfile(f):
             raise SystemExit(f"{f} is missing; {quoi}")
@@ -136,10 +179,14 @@ def main():
     with open(os.path.join(OBJ, "outil.zip"), "wb") as f:
         f.write(archive())
     subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(ICI, "icone.py"), os.path.join(OBJ, "icone.ico")], check=True)
+    # its own way to start is left aside: here, Gestionnaire.cs shows it
+    page = [f for f in sorted(glob.glob(os.path.join(OUTIL, "src", "*", "*.cs"))) if os.path.basename(f) != "App.cs"]
+    dedans = [f"/resource:{os.path.join(OUTIL, *f.split('/'))},{f.split('/')[-1]}" for f in ("src/App/MainWindow.xaml", "src/Core/readings.gz", "icon.png")]
+    wpf = [f"/r:{x}.dll" for x in "WindowsBase PresentationCore PresentationFramework System.Xaml WindowsFormsIntegration Microsoft.VisualBasic System.Xml System.Xml.Linq".split()]
     r = subprocess.run([CSC, "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/warn:4", "/codepage:65001", "/out:" + but,
                         "/win32icon:" + os.path.join(OBJ, "icone.ico"), "/win32manifest:" + os.path.join(ICI, "manifeste.xml"),
                         "/resource:" + os.path.join(OBJ, "outil.zip") + ",outil.zip", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
-                        *sorted(glob.glob(os.path.join(ICI, "*.cs")))], capture_output=True)
+                        "/lib:" + os.path.join(os.path.dirname(CSC), "WPF"), *wpf, *dedans, *page, *sorted(glob.glob(os.path.join(ICI, "*.cs")))], capture_output=True)
     print(r.stdout.decode("mbcs", "replace").strip())
     if r.returncode:
         raise SystemExit(1)

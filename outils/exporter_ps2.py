@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Converts models and dances into files ready for the PS2.
 
   python -I -X utf8 exporter_ps2.py modele skin00.igb body.mdl
@@ -6,6 +6,7 @@
 
 The structures match ps2/src/formats.h.
 """
+import array
 import os
 import struct
 import sys
@@ -76,13 +77,13 @@ def paquet(prim, sommets):
     return r + MSCAL + NOP * 3
 
 
-def reduire(px):
+def reduire(px, couleurs=256):
     """RGBA pixels -> (indices, palette of at most 256 colors), by median cut"""
     n = {}
     for i in range(0, len(px), 4):
         n[px[i:i + 4]] = n.get(px[i:i + 4], 0) + 1
     boites = [list(n)]
-    while len(boites) < 256:
+    while len(boites) < couleurs:
         etendue = lambda b: max((max(c[k] for c in b) - min(c[k] for c in b), k) for k in range(4))
         i = max((i for i, b in enumerate(boites) if len(b) > 1), key=lambda i: etendue(boites[i]), default=None)
         if i is None:
@@ -126,6 +127,8 @@ def texture(g, im, t):
         return texture_8(t, 16, 16, bytes(256), [(255, 255, 255, 255)])
     if im[17] >= 0:
         l, h, pas, d, clut = im[2], im[3], im[19], g.ref(im[13]).donnees, g.ref(im[17])
+        if im[18] == 4 and pas < 16:    # the PSP reads such rows every 16 bytes at least: the tiny ones run out before the last rows, which stay dark
+            pas, d = 16, d.ljust(16 * h, b"\0")
         c = g.ref(clut[5]).donnees
         pal = [c[4 * i:4 * i + 4] for i in range(clut[3])]
         if im[18] == 8:
@@ -170,15 +173,16 @@ def exporter_modele(source, coiffure, sortie):
         som = [(p, uv, (num[a], num.get(b, num[a])), w[0], col[4 * k:4 * k + 4])
                for k, (p, uv, (a, b), w) in enumerate(zip(l.positions, l.uvs, l.joints, l.poids))]
         faces = "igCullFaceAttr" in l.etat and bool(l.etat["igCullFaceAttr"][4])
+        voile = "igBlendStateAttr" in l.etat and bool(l.etat["igBlendStateAttr"][4])  # see-through (costumes 6 and 35)
         o_base = o_morph = 0
         if l.bandes and not faces:
-            vif_ = b"".join(paquet(4, som[k:min(k + PAR_BANDE, n0 + n)])
+            vif_ = b"".join(paquet(4 | voile << 6, som[k:min(k + PAR_BANDE, n0 + n)])
                             for n0, n in l.bandes for k in range(n0, n0 + max(n - 2, 1), PAR_BANDE - 2))  # 2 vertices repeated
             par = 0
         else:
             if l.bandes:  # back faces are culled triangle by triangle
                 som = [som[k] for k in l.triangles]
-            vif_ = b"".join(paquet(3, som[k:k + PAR_LISTE]) for k in range(0, len(som), PAR_LISTE))
+            vif_ = b"".join(paquet(3 | voile << 6, som[k:k + PAR_LISTE]) for k in range(0, len(som), PAR_LISTE))
             par = PAR_LISTE
         o_vif = t.ajouter(vif_, 64)
         if l.morph:
@@ -189,12 +193,14 @@ def exporter_modele(source, coiffure, sortie):
                 table += struct.pack("<4I", len(idx), t.ajouter(struct.pack(f"<{len(idx)}H", *idx)),
                                      t.ajouter(b"".join(struct.pack("<3f", *x) for x in v)), 0)
             o_morph = t.ajouter(table)
+        elif voile:  # its middle at rest gives its rank among the see-through pieces of the stage
+            o_base = t.ajouter(struct.pack("<4f", *((min(x) + max(x)) / 2 for x in zip(*l.positions)), 1), 16)
         plein = len(paquet(3, som[:par])) if par and len(som) > par else 0
         struct.pack_into("<2I8B8I", t.d, o_lots + 80 * i, images.index(l.image), len(locales),
                          *(locales + [0] * (8 - len(locales))), o_vif, len(vif_) // 16, len(som), len(l.morph),
                          o_morph, o_base, plein, 48)
         t.d[o_lots + 80 * i + 48:o_lots + 80 * i + 72] = l.nom.encode("ascii", "replace")[:23].ljust(24, b"\0")
-        struct.pack_into("<2I", t.d, o_lots + 80 * i + 72, int(faces), par)
+        struct.pack_into("<2I", t.d, o_lots + 80 * i + 72, faces | voile << 1, par)
     t.aligner(64)
     struct.pack_into("<4s8I", t.d, 0, b"DMD1", len(t.d), len(images), o_tex, len(lots), o_lots, len(matrices), o_mat, coiffure)
     with open(sortie, "wb") as f:
@@ -211,6 +217,18 @@ def numero_mouvement(nom):
 def exporter_danse(source, sortie, numeros=None):
     """numeros: {name: number} of the motions to keep, None = all those of a song"""
     exporter_danses([(source, numeros)], sortie)
+
+
+def suivis(quats):
+    """Unit quaternions in 1/32767, one after the other"""
+    r, p = [], None
+    for a, b, c, d in quats:
+        m = sum((a * a, b * b, c * c, d * d)) ** 0.5 or 1
+        if p and sum((p[0] * a, p[1] * b, p[2] * c, p[3] * d)) < 0:
+            m = -m  # same hemisphere from one key to the next: direct interpolation
+        p = a, b, c, d = a / m, b / m, c / m, d / m
+        r += round(a * 32767), round(b * 32767), round(c * 32767), round(d * 32767)
+    return r
 
 
 def exporter_danses(sources, sortie):
@@ -237,17 +255,13 @@ def exporter_danses(sources, sortie):
         n = max(1, round(duree / 1e9 * IPS)) + 1
         quats = [animation.reechantillonner(pistes.get(x), n, IPS) for x in sq.noms]
         racine = next((i for i, x in enumerate(sq.noms) if x in pistes and pistes[x].trans), -1)
-        d = bytearray()
-        prec = [None] * len(quats)
-        for i in range(n):
-            for j, q in enumerate(quats):
-                x = q[i]
-                m = sum(c * c for c in x) ** 0.5 or 1
-                if prec[j] and sum(a * b for a, b in zip(prec[j], x)) < 0:
-                    m = -m  # same hemisphere from one key to the next: direct interpolation
-                prec[j] = tuple(c / m for c in x)
-                d += struct.pack("<4h", *(round(c * 32767) for c in prec[j]))
-        o_q = t.ajouter(d, 64)
+        d, pas = array.array("h", bytes(8 * n * len(quats))), 4 * len(quats)
+        for j, q in enumerate(quats):
+            q = suivis(q[:1] if sq.noms[j] not in pistes or not pistes[sq.noms[j]].quats else q)
+            for c in range(4):
+                v = array.array("h", q[c::4])
+                d[4 * j + c::pas] = v if len(v) == n else v * n
+        o_q = t.ajouter(d.tobytes(), 64)
         o_rac = 0
         if racine >= 0:
             o_rac = t.ajouter(b"".join(struct.pack("<4f", *x, 1) for x in animation.translations(pistes[sq.noms[racine]], n, IPS)), 64)

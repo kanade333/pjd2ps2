@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Makes a PS2 disc image (ISO 9660, 2048-byte sectors), without any external tool.
 
   python -I -X utf8 iso_ps2.py output.iso program.elf [NAME_ON_THE_DISC=file ...]
@@ -16,6 +16,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 if ICI not in sys.path:
     sys.path.insert(0, ICI)
 import chemins  # noqa: first, it sets where the modules come from
+import logo_ps2
 import nom
 
 SECTEUR = 2048
@@ -35,8 +36,9 @@ def entree(nom, secteur, taille, date, dossier=False):
     return bytes([len(r) + 1]) + r
 
 
-def fabriquer(sortie, fichiers, fait=None):
-    """fichiers: [(name, path or bytes)]; SYSTEM.CNF is added. fait(bytes): called as the writing goes on"""
+def fabriquer(sortie, fichiers, fait=None, logo=None):
+    """fichiers: [(name, path or bytes)]; SYSTEM.CNF is added. fait(bytes): called as the writing goes on. logo: the picture that comes before
+    the game (logo_ps2.py)"""
     date = time.gmtime(1767225600)      # always the same: one game image gives one disc, bit for bit
     cnf = f"BOOT2 = cdrom0:\\{nom.DEMARRAGE};1\r\nVER = 1.00\r\nVMODE = NTSC\r\n".encode()
     fichiers = [("SYSTEM.CNF", cnf)] + list(fichiers)
@@ -78,6 +80,7 @@ def fabriquer(sortie, fichiers, fait=None):
         def ecrire(secteur, x):
             f.seek(secteur * SECTEUR)
             f.write(x)
+        ecrire(0, logo_ps2.secteurs(nom.DEMARRAGE, logo))
         ecrire(16, pvd.ljust(SECTEUR, b"\0"))
         ecrire(17, b"\xffCD001\1".ljust(SECTEUR, b"\0"))
         ecrire(TABLES[0], chemins["<"].ljust(SECTEUR, b"\0"))

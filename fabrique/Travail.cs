@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // The work is done in a separate Python (outils/convertir.py), stored in the exe with the rest and extracted to a temporary folder.
 using System;
 using System.Collections.Generic;
@@ -10,10 +10,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-// Work folder: %TEMP%\pjd2ps2-<process number>, deleted on exit. If %TEMP% points to nowhere, we take the folder it normally points to
+namespace PrimaPort
+{
+
+// Work folder: %TEMP%\PrimaPort-<process number>, deleted on exit. If %TEMP% points to nowhere, we take the folder it normally points to
 sealed class Atelier
 {
-    const string Debut = "pjd2ps2-";
+    const string Debut = "PrimaPort-";
     public readonly string Dossier;
     Travail lance;
     bool pret;
@@ -113,6 +116,8 @@ sealed class Atelier
     }
 
     public string Chemin(string nom) { return Path.Combine(Dossier, nom); }
+    int ajoutes;
+    public string Nouveau() { return Chemin("ajoutes\\" + Interlocked.Increment(ref ajoutes)); }           // a folder for the files of one level, until the end
     public void Vider() { lock (this) Vider(Dossier, false); }
 
     public void Fermer()
@@ -128,6 +133,7 @@ sealed class Atelier
 sealed class Travail
 {
     public event Action<string[]> Ligne;
+    public event Action<string> Alerte;     // each line of its error output, as it comes
     public event Action<int> Fini;
     readonly Process p = new Process();
     readonly StringBuilder erreurs = new StringBuilder();
@@ -137,9 +143,11 @@ sealed class Travail
     public bool Arrete { get { return arrete; } }
     public string Erreurs { get { lock (erreurs) return erreurs.ToString(); } }
 
-    public Travail(Atelier a, IEnumerable<string> arguments)
+    public const string Wii = "wii\\outils\\convertir_wii.py";
+
+    public Travail(Atelier a, string script, IEnumerable<string> arguments)
     {
-        StringBuilder ligne = new StringBuilder("-I -X utf8 " + Entre(a.Chemin("outils\\convertir.py")));
+        StringBuilder ligne = new StringBuilder("-I -X utf8 " + Entre(a.Chemin(script)));
         foreach (string x in arguments)
             ligne.Append(' ').Append(Entre(x));
         ProcessStartInfo s = p.StartInfo;
@@ -158,7 +166,14 @@ sealed class Travail
             Environment.SetEnvironmentVariable(x, null);
         p.EnableRaisingEvents = true;
         p.OutputDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null && Ligne != null) Ligne(e.Data.Split('\t')); };
-        p.ErrorDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) lock (erreurs) erreurs.AppendLine(e.Data); };
+        p.ErrorDataReceived += delegate(object o, DataReceivedEventArgs e) 
+        {
+            if (e.Data == null)
+                return;
+            lock (erreurs) erreurs.AppendLine(e.Data);
+            if (Alerte != null)
+                Alerte(e.Data);
+        };
     }
 
     public void Lancer()
@@ -236,4 +251,5 @@ sealed class Travail
     [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr g, int genre, ref LIMITES l, int taille);
     [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr g, IntPtr p);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+}
 }

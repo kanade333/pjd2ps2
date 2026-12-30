@@ -1,0 +1,726 @@
+<!-- PSP Save Manager - license GPL-3.0-or-later (see LICENSE). Loaded at run time: names are looked up by MainWindow.cs -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        Title="PSP Save Manager" Width="1180" Height="820" MinWidth="520" MinHeight="600" WindowStartupLocation="CenterScreen"
+        Background="#111214" Foreground="#EDEEF0" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True"
+        AllowDrop="True" TextOptions.TextFormattingMode="Ideal">
+  <Window.Resources>
+    <!--THEME-->
+    <SolidColorBrush x:Key="Ground" Color="#111214"/>
+    <SolidColorBrush x:Key="Panel" Color="#191B1E"/>
+    <SolidColorBrush x:Key="PanelEdge" Color="Transparent"/>
+    <SolidColorBrush x:Key="Raised" Color="#24272B"/>
+    <SolidColorBrush x:Key="RaisedMore" Color="#2F3338"/>
+    <SolidColorBrush x:Key="Over" Color="#1F2225"/>
+    <SolidColorBrush x:Key="Deep" Color="#0B0C0D"/>
+    <SolidColorBrush x:Key="Line" Color="#2C3035"/>
+    <SolidColorBrush x:Key="Text" Color="#EDEEF0"/>
+    <SolidColorBrush x:Key="Muted" Color="#A3A9B1"/>
+    <SolidColorBrush x:Key="Hint" Color="#8B919A"/>
+    <SolidColorBrush x:Key="Lamp" Color="#F5A524"/>
+    <SolidColorBrush x:Key="Good" Color="#4CC38A"/>
+    <SolidColorBrush x:Key="Warn" Color="#F5C26B"/>
+    <SolidColorBrush x:Key="Bad" Color="#FF7B74"/>
+    <SolidColorBrush x:Key="FieldFace" Color="#111214"/>
+    <SolidColorBrush x:Key="FieldEdge" Color="#4A4F56"/>
+    <SolidColorBrush x:Key="DropFace" Color="#151719"/>
+    <SolidColorBrush x:Key="DropOver" Color="#2A2216"/>
+    <SolidColorBrush x:Key="Tip" Color="#2F3338"/>
+    <SolidColorBrush x:Key="Chosen" Color="#2F3338"/>
+    <SolidColorBrush x:Key="Bar" Color="#4A4F56"/>
+    <SolidColorBrush x:Key="BarOver" Color="#6B717A"/>
+    <SolidColorBrush x:Key="Faint" Color="#5B616A"/>
+    <SolidColorBrush x:Key="ButtonFace" Color="#24272B"/>
+    <SolidColorBrush x:Key="ButtonEdge" Color="Transparent"/>
+    <SolidColorBrush x:Key="NextFace" Color="#EDEEF0"/>
+    <SolidColorBrush x:Key="NextOver" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="NextText" Color="#111214"/>
+    <CornerRadius x:Key="ButtonCorner">6</CornerRadius>
+    <CornerRadius x:Key="PanelCorner">10</CornerRadius>
+    <!--/THEME-->
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+
+    <Style x:Key="Focus">
+      <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+        <Border Margin="-3" BorderBrush="{StaticResource Lamp}" BorderThickness="2" CornerRadius="8" SnapsToDevicePixels="True"/>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="Background" Value="{StaticResource ButtonFace}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource ButtonEdge}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ButtonCorner}" Padding="{TemplateBinding Padding}">
+          <Grid><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource RaisedMore}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.75"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <!-- The next step to take: only one button has it at a time -->
+    <Style x:Key="Next" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource NextText}"/>
+      <Setter Property="Background" Value="{StaticResource NextFace}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ButtonCorner}" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource NextOver}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.8"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Padding" Value="10,5"/>
+    </Style>
+    <Style x:Key="Icon" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+    </Style>
+    <Style x:Key="Caption" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+
+    <Style TargetType="ToolTip">
+      <Setter Property="Background" Value="{StaticResource Tip}"/><Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="MaxWidth" Value="360"/><Setter Property="Padding" Value="10,7"/>
+      <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="ThumbStyle" TargetType="Thumb">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+        <Border Background="Transparent"><Border x:Name="Bar" Background="{StaticResource Bar}" CornerRadius="3" Margin="3"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Background" Value="{StaticResource BarOver}"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="ScrollGap" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="12"/><Setter Property="MinWidth" Value="12"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True">
+          <!-- Twice the smallest height of the thumb -->
+          <Track.Resources><sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">56</sys:Double></Track.Resources>
+          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollGap}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollGap}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb Style="{StaticResource ThumbStyle}"/></Track.Thumb>
+        </Track>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Margin" Value="4,2"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="Face" Background="Transparent" CornerRadius="6" Padding="8"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Over}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Raised}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <DataTemplate x:Key="SaveRow">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="72" Height="40" CornerRadius="3" Background="{StaticResource Deep}" VerticalAlignment="Top">
+          <Grid><TextBlock Text="&#xE7C3;" FontFamily="{StaticResource Icons}" FontSize="16" Foreground="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Image Source="{Binding Icon}" Stretch="Uniform"/></Grid>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}"/>
+          <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+            <TextBlock Text="{Binding StatusIcon}" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{Binding StatusBrush}"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+    <DataTemplate x:Key="ProgramRow">
+      <StackPanel Orientation="Horizontal" Margin="16,3">
+        <TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" Foreground="{StaticResource Muted}"/>
+        <TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding Game}" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="FileRow">
+      <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,8">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="76"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}"/>
+          <TextBlock Grid.Column="1" Text="{Binding Size}" Foreground="{StaticResource Muted}" TextAlignment="Right" Margin="0,0,16,0"/>
+          <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{Binding StateBrush}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+          <TextBlock Grid.Column="3" Text="{Binding Check}" Foreground="{Binding CheckBrush}" TextWrapping="Wrap"/>
+        </Grid>
+      </Border>
+    </DataTemplate>
+    <Style x:Key="Choice" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="Face" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Over}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Chosen}"/><Setter Property="Foreground" Value="{StaticResource Text}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Field" TargetType="TextBox">
+      <Setter Property="Padding" Value="8,6"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="CaretBrush" Value="{StaticResource Text}"/>
+      <Setter Property="SelectionBrush" Value="{StaticResource Lamp}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="Face" Background="{StaticResource FieldFace}" BorderBrush="{StaticResource FieldEdge}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Lamp}"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <!-- Text that can be selected and copied -->
+    <Style x:Key="Plain" TargetType="TextBox">
+      <Setter Property="IsReadOnly" Value="True"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="-2,0,0,0"/><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="SelectionBrush" Value="{StaticResource Lamp}"/><Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <Style x:Key="Expander" TargetType="ToggleButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+        <Border Background="Transparent" Width="18" Height="24"><TextBlock x:Name="Arrow" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#xE70D;"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="TreeViewItem">
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+      <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TreeViewItem">
+        <StackPanel>
+          <Border x:Name="Face" Background="Transparent" CornerRadius="5" BorderThickness="1" BorderBrush="Transparent">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <ToggleButton x:Name="Expander" Style="{StaticResource Expander}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"/>
+              <ContentPresenter x:Name="PART_Header" Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+          <ItemsPresenter x:Name="ItemsHost" Margin="14,0,0,0"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="HasItems" Value="False"><Setter TargetName="Expander" Property="Visibility" Value="Hidden"/></Trigger>
+          <Trigger Property="IsExpanded" Value="False"><Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/></Trigger>
+          <Trigger SourceName="Face" Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Over}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Face" Property="Background" Value="{StaticResource Chosen}"/></Trigger>
+          <Trigger Property="IsFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Lamp}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <HierarchicalDataTemplate x:Key="Node" ItemsSource="{Binding Children}">
+      <DockPanel Margin="0,3,6,3">
+        <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{Binding IconBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0"/>
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Foreground="{Binding NameBrush}"/>
+      </DockPanel>
+    </HierarchicalDataTemplate>
+
+    <Style x:Key="Flat" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" Height="18"><Border Background="{TemplateBinding Background}" Height="4" CornerRadius="2"/></Border></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="IsMoveToPointEnabled" Value="True"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+        <Track x:Name="PART_Track" Height="18">
+          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Flat}" Background="{StaticResource Lamp}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Flat}" Background="{StaticResource Bar}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="12" Height="12" Fill="{StaticResource Text}"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        </Track>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <DataTemplate x:Key="InfoRow">
+      <StackPanel Margin="0,0,0,9">
+        <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}"/>
+        <TextBox Text="{Binding Value, Mode=OneTime}" Style="{StaticResource Plain}" Foreground="{Binding Brush}" AutomationProperties.Name="{Binding Label}"/>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="LevelRow">
+      <Grid ToolTip="{Binding Tip}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2.4*"/><ColumnDefinition Width="48"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{Binding IconBrush}" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Under}" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Margin="0,0,6,0">
+          <TextBlock Text="{Binding Music}" TextTrimming="CharacterEllipsis" Foreground="{Binding MusicBrush}"/>
+          <TextBlock Text="{Binding Pack}" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}"/>
+        </StackPanel>
+        <TextBlock Grid.Column="3" Text="{Binding Length}" Foreground="{StaticResource Muted}" TextAlignment="Right" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="4" Text="{Binding Notes}" Foreground="{StaticResource Muted}" TextAlignment="Right" VerticalAlignment="Center"/>
+      </Grid>
+    </DataTemplate>
+    <DataTemplate x:Key="SoundRow">
+      <DockPanel ToolTip="{Binding Tip}">
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Length}" Foreground="{StaticResource Muted}" Margin="10,0,0,0"/>
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="NameRow">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding Now}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Now}"/>
+          <TextBlock Text="{Binding Under}" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}" ToolTip="{Binding Under}"/>
+        </StackPanel>
+        <TextBox Grid.Column="1" Text="{Binding New, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" Margin="8,0,0,0" VerticalAlignment="Center" MaxLength="80" AutomationProperties.Name="{Binding Spoken}"/>
+        <TextBlock Grid.Column="2" Text="{Binding Doubt}" Foreground="{Binding DoubtBrush}" FontSize="12" TextWrapping="Wrap" Margin="12,0,0,0" VerticalAlignment="Center"/>
+      </Grid>
+    </DataTemplate>
+    <DataTemplate x:Key="ShelfRow">
+      <StackPanel>
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding Line}" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}"/>
+        <TextBlock Text="{Binding Collections}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource Lamp}" Visibility="{Binding Tagged}"/>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="ShelfFileRow">
+      <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,7">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Foreground="{StaticResource Muted}" Margin="12,0,0,0"/>
+            <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{Binding IconBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Kind}" Style="{StaticResource Caption}" Margin="22,1,0,0" TextTrimming="CharacterEllipsis"/>
+          <TextBox Text="{Binding Sha, Mode=OneTime}" Style="{StaticResource Plain}" Margin="20,1,0,0" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid x:Name="Root" Margin="16,12,16,14">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ConsoleRow" Height="168"/></Grid.RowDefinitions>
+
+    <Grid Margin="0,0,0,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Image x:Name="Logo" Width="28" Height="28" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock Grid.Column="1" x:Name="AppTitle" Text="PSP Save Manager" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <Border Grid.Column="2" Background="{StaticResource Panel}" CornerRadius="8" Padding="3">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="TabLevels" Style="{StaticResource Choice}" GroupName="View" IsChecked="True"/>
+          <RadioButton x:Name="TabSaves" Style="{StaticResource Choice}" GroupName="View"/>
+          <RadioButton x:Name="TabFiles" Style="{StaticResource Choice}" GroupName="View"/>
+          <RadioButton x:Name="TabShelf" Style="{StaticResource Choice}" GroupName="View"/>
+        </StackPanel>
+      </Border>
+      <Button x:Name="LanguageButton" Grid.Column="3" Style="{StaticResource Quiet}" Margin="8,0,0,0" MinWidth="44"/>
+    </Grid>
+
+    <!-- The levels: names, music, and what to do with many of them at once -->
+    <Grid x:Name="LevelsView" Grid.Row="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border x:Name="LevelsTop" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}" Padding="14,7,6,7" Margin="0,0,0,12">
+        <StackPanel>
+          <WrapPanel x:Name="LevelActions">
+            <Button x:Name="LevelFiles" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}"/><TextBlock x:Name="LevelFilesText"/></StackPanel></Button>
+            <Button x:Name="LevelFolder" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}"/><TextBlock x:Name="LevelFolderText"/></StackPanel></Button>
+            <Border Width="1" Background="{StaticResource Line}" Margin="4,8,12,8"/>
+            <Button x:Name="ToDisc" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE958;" Style="{StaticResource Icon}"/><TextBlock x:Name="ToDiscText"/></StackPanel></Button>
+            <Button x:Name="Rename" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AC;" Style="{StaticResource Icon}"/><TextBlock x:Name="RenameText"/></StackPanel></Button>
+            <Button x:Name="KeepLevels" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}"/><TextBlock x:Name="KeepLevelsText"/></StackPanel></Button>
+            <Button x:Name="ExportLevels" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExportLevelsText"/></StackPanel></Button>
+            <Button x:Name="TakeOff" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE894;" Style="{StaticResource Icon}"/><TextBlock x:Name="TakeOffText"/></StackPanel></Button>
+          </WrapPanel>
+          <WrapPanel x:Name="DiscRoom" Margin="0,2,0,3">
+            <TextBlock x:Name="DiscRoomText" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.LiveSetting="Polite"/>
+            <Button x:Name="KeepFirst" Style="{StaticResource Quiet}" Foreground="{StaticResource Lamp}" Padding="6,2"><TextBlock x:Name="KeepFirstText"/></Button>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Grid x:Name="LevelsBody" Grid.Row="1">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="LevelsColumn" Width="*"/><ColumnDefinition x:Name="LevelsGap" Width="12"/><ColumnDefinition x:Name="LevelColumn" Width="400"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition x:Name="LevelsRow" Height="*"/><RowDefinition x:Name="LevelRowSize" Height="0"/></Grid.RowDefinitions>
+        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+          <DockPanel>
+            <WrapPanel x:Name="LevelPlace" DockPanel.Dock="Top" Margin="8,8,8,0"/>
+            <Grid DockPanel.Dock="Top" Margin="12,6,12,4">
+              <TextBox x:Name="LevelSearch" Style="{StaticResource Field}" Height="32"/>
+              <TextBlock x:Name="LevelSearchHint" Foreground="{StaticResource Hint}" Margin="12,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+            <WrapPanel x:Name="LevelChoice" DockPanel.Dock="Top" Margin="8,0,8,2"/>
+            <Grid DockPanel.Dock="Top" Margin="12,2,26,2">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2.4*"/><ColumnDefinition Width="48"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="ColLevel" Grid.Column="1" Style="{StaticResource Caption}"/><TextBlock x:Name="ColMusic" Grid.Column="2" Style="{StaticResource Caption}"/>
+              <TextBlock x:Name="ColLength" Grid.Column="3" Style="{StaticResource Caption}" TextAlignment="Right"/><TextBlock x:Name="ColNotes" Grid.Column="4" Style="{StaticResource Caption}" TextAlignment="Right"/>
+            </Grid>
+            <Grid>
+              <ListBox x:Name="Levels" ItemTemplate="{StaticResource LevelRow}" SelectionMode="Extended" Margin="4,0,4,6" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"/>
+              <StackPanel x:Name="LevelsEmpty" VerticalAlignment="Center" MaxWidth="460" Margin="24" IsHitTestVisible="False">
+                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="30" HorizontalAlignment="Center" Foreground="{StaticResource Lamp}"/>
+                <TextBlock x:Name="LevelsEmptyTitle" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                <TextBlock x:Name="LevelsEmptyText" Foreground="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20"/>
+              </StackPanel>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <Border x:Name="LevelPanel" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+          <Grid>
+            <TextBlock x:Name="LevelNone" Foreground="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center" Margin="24"/>
+            <Grid x:Name="LevelDetail" Margin="16,12,12,12">
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <StackPanel>
+                <TextBlock x:Name="LevelTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="74" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="LevelOriginal" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <TextBlock x:Name="LevelLine" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <TextBlock x:Name="LevelNote" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
+              <DockPanel Grid.Row="1" Margin="0,10,0,0">
+                <Button x:Name="ChooseMusic" DockPanel.Dock="Right" Height="32" Padding="12,0" Margin="10,0,4,0" VerticalAlignment="Center"><TextBlock x:Name="ChooseMusicText"/></Button>
+                <TextBlock Text="&#xE8D6;" Style="{StaticResource Icon}" Foreground="{StaticResource Muted}"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="MusicName" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="MusicHow" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </DockPanel>
+              <Border x:Name="MusicPanel" Grid.Row="2" Background="{StaticResource Deep}" CornerRadius="8" Margin="0,8,4,0" Padding="4" MaxHeight="230">
+                <DockPanel>
+                  <WrapPanel DockPanel.Dock="Bottom" Margin="4,4,0,0">
+                    <Button x:Name="BrowseMusic" Style="{StaticResource Quiet}"><TextBlock x:Name="BrowseMusicText"/></Button>
+                    <Button x:Name="FindMusic" Style="{StaticResource Quiet}"><TextBlock x:Name="FindMusicText"/></Button>
+                  </WrapPanel>
+                  <ListBox x:Name="MusicChoices" ItemTemplate="{StaticResource SoundRow}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
+                </DockPanel>
+              </Border>
+              <ScrollViewer x:Name="LevelChart" Grid.Row="3" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,12,0,8"/>
+              <Border x:Name="LevelPlayer" Grid.Row="4" Background="{StaticResource Raised}" CornerRadius="8" Padding="10,8" Margin="0,0,4,0">
+                <StackPanel>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="56"/></Grid.ColumnDefinitions>
+                    <Button x:Name="LevelPlay" Width="38" Height="38" Padding="0" Background="{StaticResource NextFace}" Foreground="{StaticResource NextText}"><TextBlock x:Name="LevelPlayIcon" Text="&#xE768;" FontFamily="{StaticResource Icons}" FontSize="16"/></Button>
+                    <TextBlock x:Name="LevelTime" Grid.Column="1" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center" Margin="12,0,10,0" Text="0:00"/>
+                    <Slider x:Name="LevelPosition" Grid.Column="2" VerticalAlignment="Center" LargeChange="10" SmallChange="5"/>
+                    <TextBlock x:Name="LevelLength" Grid.Column="3" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,12,0"/>
+                    <TextBlock Grid.Column="4" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="LevelVolume" Grid.Column="5" VerticalAlignment="Center" Maximum="1" LargeChange="0.1" SmallChange="0.05" Value="0.7"/>
+                  </Grid>
+                  <TextBlock x:Name="LevelPlayerNote" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Many names at once: nothing changes before the last button -->
+      <Border x:Name="RenameView" Grid.RowSpan="2" Visibility="Collapsed" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}" Padding="16,12,12,12">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="RenameTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="RenameHelp" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+            <WrapPanel>
+              <Button x:Name="NameRomaji" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C1;" Style="{StaticResource Icon}"/><TextBlock x:Name="NameRomajiText"/></StackPanel></Button>
+              <Button x:Name="NameCapitals" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E9;" Style="{StaticResource Icon}"/><TextBlock x:Name="NameCapitalsText"/></StackPanel></Button>
+              <Button x:Name="NameOriginal" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE777;" Style="{StaticResource Icon}"/><TextBlock x:Name="NameOriginalText"/></StackPanel></Button>
+              <Button x:Name="NameUndo" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7A7;" Style="{StaticResource Icon}"/><TextBlock x:Name="NameUndoText"/></StackPanel></Button>
+            </WrapPanel>
+            <WrapPanel Margin="0,4,0,0">
+              <TextBlock x:Name="FindLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="FindText" Style="{StaticResource Field}" Width="150" Height="32" Margin="0,3,8,3"/>
+              <TextBlock x:Name="WithLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="WithText" Style="{StaticResource Field}" Width="150" Height="32" Margin="0,3,8,3"/>
+              <Button x:Name="NameReplace" Margin="0,3,20,3" Height="32" Padding="12,0"><TextBlock x:Name="NameReplaceText"/></Button>
+              <TextBlock x:Name="EdgeLabel" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="EdgeText" Style="{StaticResource Field}" Width="150" Height="32" Margin="0,3,8,3"/>
+              <Button x:Name="NameAddStart" Margin="0,3,6,3" Height="32" Padding="10,0"><TextBlock x:Name="NameAddStartText"/></Button>
+              <Button x:Name="NameAddEnd" Margin="0,3,6,3" Height="32" Padding="10,0"><TextBlock x:Name="NameAddEndText"/></Button>
+              <Button x:Name="NameCutStart" Margin="0,3,6,3" Height="32" Padding="10,0"><TextBlock x:Name="NameCutStartText"/></Button>
+              <Button x:Name="NameCutEnd" Margin="0,3,6,3" Height="32" Padding="10,0"><TextBlock x:Name="NameCutEndText"/></Button>
+            </WrapPanel>
+            <Grid Margin="8,10,26,2">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="ColNow" Style="{StaticResource Caption}"/><TextBlock x:Name="ColNew" Grid.Column="1" Style="{StaticResource Caption}" Margin="8,0,0,0"/><TextBlock x:Name="ColDoubt" Grid.Column="2" Style="{StaticResource Caption}" Margin="12,0,0,0"/>
+            </Grid>
+          </StackPanel>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,8,4,0" LastChildFill="True">
+            <Button x:Name="NameSave" DockPanel.Dock="Right" Style="{StaticResource Next}" Height="36" Margin="8,0,0,0"><TextBlock x:Name="NameSaveText"/></Button>
+            <Button x:Name="NameCancel" DockPanel.Dock="Right" Height="36"><TextBlock x:Name="NameCancelText"/></Button>
+            <TextBlock x:Name="RenameSum" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
+          <ListBox x:Name="Names" ItemTemplate="{StaticResource NameRow}" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <Grid x:Name="Body" Grid.Row="1" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftColumn" Width="340"/><ColumnDefinition x:Name="GapColumn" Width="12"/><ColumnDefinition x:Name="RightColumn" Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition x:Name="TopRow" Height="*"/><RowDefinition x:Name="BottomRow" Height="0"/></Grid.RowDefinitions>
+
+      <Border x:Name="LeftPanel" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid x:Name="DropZone" Margin="12">
+            <Rectangle x:Name="DropBorder" RadiusX="8" RadiusY="8" Stroke="{StaticResource FieldEdge}" StrokeThickness="1.5" StrokeDashArray="4 3" Fill="{StaticResource DropFace}"/>
+            <StackPanel Margin="14">
+              <StackPanel x:Name="DropIntro">
+                <TextBlock Text="&#xE896;" FontFamily="{StaticResource Icons}" FontSize="24" HorizontalAlignment="Center" Foreground="{StaticResource Lamp}"/>
+                <TextBlock x:Name="DropTitle" FontSize="15" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                <TextBlock x:Name="DropHint" Style="{StaticResource Caption}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12"/>
+              </StackPanel>
+              <UniformGrid Columns="2">
+                <Button x:Name="AddFiles" Margin="0,0,4,0" Padding="6,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource Icon}" Margin="0,0,6,0"/><TextBlock x:Name="AddFilesText" FontSize="12.5"/></StackPanel></Button>
+                <Button x:Name="AddFolder" Margin="4,0,0,0" Padding="6,8"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}" Margin="0,0,6,0"/><TextBlock x:Name="AddFolderText" FontSize="12.5"/></StackPanel></Button>
+              </UniformGrid>
+            </StackPanel>
+          </Grid>
+          <TextBlock x:Name="SavesTitle" Grid.Row="1" Style="{StaticResource Caption}" Margin="16,2,16,4"/>
+          <ListBox x:Name="Saves" Grid.Row="2" ItemTemplate="{StaticResource SaveRow}" Margin="4,0,4,6" VirtualizingPanel.ScrollUnit="Pixel"/>
+          <StackPanel x:Name="ProgramsPanel" Grid.Row="3" Margin="0,0,0,10">
+            <Border Height="1" Background="{StaticResource Line}" Margin="16,0,16,8"/>
+            <TextBlock x:Name="ProgramsTitle" Style="{StaticResource Caption}" Margin="16,0,16,2"/>
+            <ItemsControl x:Name="Programs" ItemTemplate="{StaticResource ProgramRow}" Focusable="False"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border x:Name="RightPanel" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+        <Grid>
+          <StackPanel x:Name="Empty" VerticalAlignment="Center" MaxWidth="440" Margin="24">
+            <TextBlock x:Name="EmptyTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="EmptyText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20"/>
+          </StackPanel>
+          <!-- The picture of the save, behind what scrolls -->
+          <Border x:Name="BackdropPanel" CornerRadius="10,10,0,0" Height="190" VerticalAlignment="Top" IsHitTestVisible="False">
+            <Border.Background><ImageBrush x:Name="Backdrop" Stretch="UniformToFill" Opacity="0.30"/></Border.Background>
+            <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF000000" Offset="0"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Border.OpacityMask>
+          </Border>
+          <ScrollViewer x:Name="Detail" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,4,2,8">
+            <Grid>
+              <StackPanel Margin="20,18,20,18">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border x:Name="IconFrame" Width="144" Height="80" Background="{StaticResource Deep}" VerticalAlignment="Top" Margin="0,0,16,0"><Image x:Name="SaveIcon" Stretch="Uniform"/></Border>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="GameTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="SaveTitle" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="SaveDetail" TextWrapping="Wrap" Foreground="#C4C8CE" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="SaveFolder" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                  </StackPanel>
+                </Grid>
+                <Border x:Name="StatusPanel" Background="{StaticResource Raised}" CornerRadius="8" Padding="14,12" Margin="0,18,0,0" AutomationProperties.LiveSetting="Polite">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusIcon" FontFamily="{StaticResource Icons}" FontSize="20" Margin="0,1,12,0"/>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock x:Name="StatusTitle" FontSize="15" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#C4C8CE" Margin="0,2,0,0"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+                <Grid x:Name="KeyPanel" Margin="0,16,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock x:Name="FoundKeyLabel" Style="{StaticResource Caption}"/>
+                    <TextBox x:Name="FoundKey" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" Margin="-2,2,0,2" Foreground="{StaticResource Text}" SelectionBrush="{StaticResource Lamp}" FontFamily="{StaticResource Mono}" FontSize="14" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="KeyOrigin" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <Button x:Name="CopyKey" Grid.Column="1" Style="{StaticResource Quiet}" VerticalAlignment="Center"><TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Icons}" FontSize="15"/></Button>
+                </Grid>
+                <Grid Margin="0,20,0,6">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="76"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="ColFile" Style="{StaticResource Caption}"/>
+                  <TextBlock x:Name="ColSize" Grid.Column="1" Style="{StaticResource Caption}" TextAlignment="Right" Margin="0,0,16,0"/>
+                  <TextBlock x:Name="ColState" Grid.Column="2" Style="{StaticResource Caption}"/>
+                  <TextBlock x:Name="ColCheck" Grid.Column="3" Style="{StaticResource Caption}"/>
+                </Grid>
+                <ItemsControl x:Name="Files" ItemTemplate="{StaticResource FileRow}" Focusable="False"/>
+              </StackPanel>
+            </Grid>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Every file, with its folders -->
+    <Grid x:Name="FilesView" Grid.Row="1" Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}" Padding="14,7,6,7" Margin="0,0,0,12">
+        <WrapPanel x:Name="FilesActions">
+          <TextBlock x:Name="ExtractCaption" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Button x:Name="ExtractSelection" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExtractSelectionText"/></StackPanel></Button>
+          <Button x:Name="ExtractAudio" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D6;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExtractAudioText"/></StackPanel></Button>
+          <Button x:Name="ExtractCustom" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE735;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExtractCustomText"/></StackPanel></Button>
+          <Button x:Name="ExtractAll" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExtractAllText"/></StackPanel></Button>
+          <Button x:Name="ExportAll" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExportAllText"/></StackPanel></Button>
+          <Button x:Name="Keep" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" Style="{StaticResource Icon}"/><TextBlock x:Name="KeepText"/></StackPanel></Button>
+        </WrapPanel>
+      </Border>
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="TreeColumn" Width="340"/><ColumnDefinition x:Name="TreeGap" Width="12"/><ColumnDefinition x:Name="PreviewColumn" Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition x:Name="TreeRow" Height="*"/><RowDefinition x:Name="PreviewRow" Height="0"/></Grid.RowDefinitions>
+        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+          <DockPanel>
+            <WrapPanel x:Name="Categories" DockPanel.Dock="Top" Margin="8,8,8,4"/>
+            <TreeView x:Name="Tree" Background="Transparent" BorderThickness="0" ItemTemplate="{StaticResource Node}" Margin="6,0,4,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"/>
+          </DockPanel>
+        </Border>
+        <Border x:Name="PreviewPanel" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+          <Grid>
+            <TextBlock x:Name="PreviewEmpty" Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400" Margin="24"/>
+            <Grid x:Name="PreviewContent">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="InfoColumn" Width="270"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition x:Name="InfoRow" Height="0"/></Grid.RowDefinitions>
+              <DockPanel Grid.ColumnSpan="2" Margin="18,14,12,10">
+                <Button x:Name="DecryptHere" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE785;" Style="{StaticResource Icon}"/><TextBlock x:Name="DecryptHereText"/></StackPanel></Button>
+                <StackPanel><TextBlock x:Name="FileTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="FileKind" TextTrimming="CharacterEllipsis"/></StackPanel>
+              </DockPanel>
+              <Grid x:Name="PreviewArea" Grid.Row="1" Margin="18,0,12,14">
+                <Border x:Name="PicturePreview" Background="{StaticResource Deep}" CornerRadius="6" Padding="8"><Image x:Name="PreviewImage" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+                <TextBox x:Name="PreviewText" Style="{StaticResource Field}" IsReadOnly="True" Background="{StaticResource Deep}" FontSize="13" VerticalScrollBarVisibility="Auto" AcceptsReturn="True" TextWrapping="Wrap"/>
+                <ScrollViewer x:Name="ChartPreview" VerticalScrollBarVisibility="Auto" Focusable="False"/>
+                <Grid x:Name="AudioPreview">
+                  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <Border Background="{StaticResource Deep}" CornerRadius="6" Padding="12"><Grid>
+                    <TextBlock x:Name="AudioIcon" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="52" Foreground="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image x:Name="Cover" Stretch="Uniform" StretchDirection="DownOnly"/></Grid></Border>
+                  <Border Grid.Row="1" Background="{StaticResource Raised}" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                    <StackPanel>
+                      <Grid x:Name="PlayerControls">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+                        <Button x:Name="Play" Width="38" Height="38" Padding="0" Background="{StaticResource NextFace}" Foreground="{StaticResource NextText}"><TextBlock x:Name="PlayIcon" Text="&#xE768;" FontFamily="{StaticResource Icons}" FontSize="16"/></Button>
+                        <TextBlock x:Name="PlayTime" Grid.Column="1" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center" Margin="12,0,10,0" Text="0:00"/>
+                        <Slider x:Name="Position" Grid.Column="2" VerticalAlignment="Center" LargeChange="10" SmallChange="5"/>
+                        <TextBlock x:Name="PlayLength" Grid.Column="3" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,14,0"/>
+                        <TextBlock Grid.Column="4" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Slider x:Name="Volume" Grid.Column="5" VerticalAlignment="Center" Maximum="1" LargeChange="0.1" SmallChange="0.05" Value="0.7"/>
+                      </Grid>
+                      <TextBlock x:Name="PlayerNote" TextWrapping="Wrap" Foreground="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </Grid>
+              <ScrollViewer x:Name="InfoPanel" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="4,0,4,10">
+                <ItemsControl x:Name="Info" ItemTemplate="{StaticResource InfoRow}" Focusable="False" Margin="4,0,8,0"/>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- The Custom Content Library -->
+    <Grid x:Name="ShelfView" Grid.Row="1" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="ShelfColumn" Width="340"/><ColumnDefinition x:Name="ShelfGap" Width="12"/><ColumnDefinition x:Name="EntryColumn" Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition x:Name="ShelfRowSize" Height="*"/><RowDefinition x:Name="EntryRow" Height="0"/></Grid.RowDefinitions>
+      <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" Margin="12,12,12,4">
+            <TextBox x:Name="Search" Style="{StaticResource Field}" Height="34"/>
+            <TextBlock x:Name="SearchHint" Foreground="{StaticResource Hint}" Margin="12,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+          <WrapPanel x:Name="CollectionChoice" DockPanel.Dock="Top" Margin="8,4,8,0"/>
+          <TextBlock x:Name="ShelfCount" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="16,6,16,4"/>
+          <ListBox x:Name="Entries" ItemTemplate="{StaticResource ShelfRow}" Margin="4,0,4,6" VirtualizingPanel.ScrollUnit="Pixel"/>
+        </DockPanel>
+      </Border>
+      <Border x:Name="EntryPanel" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}">
+        <Grid>
+          <StackPanel x:Name="ShelfEmpty" VerticalAlignment="Center" MaxWidth="440" Margin="24">
+            <TextBlock x:Name="ShelfEmptyTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ShelfEmptyText" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="20"/>
+          </StackPanel>
+          <ScrollViewer x:Name="EntryDetail" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,4,2,8">
+            <StackPanel Margin="20,14,20,14">
+              <TextBlock x:Name="EntryName" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="EntryLine" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              <WrapPanel x:Name="EntryActions" Margin="0,10,0,12">
+                <Button x:Name="EntryOpen" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryOpenText"/></StackPanel></Button>
+                <Button x:Name="EntryExtract" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryExtractText"/></StackPanel></Button>
+                <Button x:Name="EntryZip" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryZipText"/></StackPanel></Button>
+                <Button x:Name="EntryCheck" Margin="0,3,8,3" Height="34" Padding="12,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE73E;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryCheckText"/></StackPanel></Button>
+                <Button x:Name="EntryFolder" Margin="0,3,8,3" Height="34" Padding="12,0" Style="{StaticResource Quiet}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE838;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryFolderText"/></StackPanel></Button>
+                <Button x:Name="EntryRemove" Margin="0,3,8,3" Height="34" Padding="12,0" Style="{StaticResource Quiet}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}"/><TextBlock x:Name="EntryRemoveText"/></StackPanel></Button>
+              </WrapPanel>
+              <ItemsControl x:Name="EntryInfo" ItemTemplate="{StaticResource InfoRow}" Focusable="False"/>
+              <Label x:Name="CollectionsLabel" Target="{Binding ElementName=EntryCollections}" Foreground="{StaticResource Muted}" FontSize="12" Padding="0,4,0,4"/>
+              <TextBox x:Name="EntryCollections" Style="{StaticResource Field}"/>
+              <Label x:Name="NotesLabel" Target="{Binding ElementName=EntryNotes}" Foreground="{StaticResource Muted}" FontSize="12" Padding="0,10,0,4"/>
+              <TextBox x:Name="EntryNotes" Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160" VerticalScrollBarVisibility="Auto"/>
+              <TextBlock x:Name="EntryFilesTitle" Style="{StaticResource Caption}" Margin="0,16,0,6"/>
+              <ItemsControl x:Name="EntryFiles" ItemTemplate="{StaticResource ShelfFileRow}" Focusable="False"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Border x:Name="ActionBar" Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource PanelEdge}" BorderThickness="1" CornerRadius="{StaticResource PanelCorner}" Margin="0,12,0,0" Padding="14,12">
+      <DockPanel x:Name="Bar" LastChildFill="True">
+        <WrapPanel x:Name="Actions" DockPanel.Dock="Right" VerticalAlignment="Bottom">
+          <Button x:Name="Analyze" Margin="0,0,8,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource Icon}"/><TextBlock x:Name="AnalyzeText"/></StackPanel></Button>
+          <Button x:Name="Decrypt" Margin="0,0,8,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE785;" Style="{StaticResource Icon}"/><TextBlock x:Name="DecryptText"/></StackPanel></Button>
+          <Button x:Name="Export" Margin="0,0,8,0" Height="36"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74E;" Style="{StaticResource Icon}"/><TextBlock x:Name="ExportText"/></StackPanel></Button>
+          <Button x:Name="Clear" Height="36" Style="{StaticResource Quiet}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE894;" Style="{StaticResource Icon}"/><TextBlock x:Name="ClearText"/></StackPanel></Button>
+        </WrapPanel>
+        <StackPanel x:Name="KeyInput" Margin="0,0,16,0">
+          <Label x:Name="KeyLabel" Target="{Binding ElementName=Key}" Foreground="{StaticResource Muted}" FontSize="12" Padding="0,0,0,4"/>
+          <Grid>
+            <TextBox x:Name="Key" Height="36" Padding="8,0" VerticalContentAlignment="Center" FontFamily="{StaticResource Mono}" FontSize="13" MaxLength="64"
+                     Foreground="{StaticResource Text}" CaretBrush="{StaticResource Text}" SelectionBrush="{StaticResource Lamp}">
+              <TextBox.Template><ControlTemplate TargetType="TextBox">
+                <Border x:Name="Face" Background="{StaticResource FieldFace}" BorderBrush="{StaticResource FieldEdge}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{StaticResource Lamp}"/></Trigger></ControlTemplate.Triggers>
+              </ControlTemplate></TextBox.Template>
+            </TextBox>
+            <TextBlock x:Name="KeyHint" Foreground="{StaticResource Hint}" Margin="12,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="3" Margin="2,12,2,8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Button x:Name="Stop" Grid.Column="2" Visibility="Collapsed" Height="26" Padding="12,0" Margin="12,0,0,0"><TextBlock x:Name="StopText" FontSize="12"/></Button>
+      <TextBlock x:Name="Activity" MinWidth="150" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+      <ProgressBar x:Name="Progress" Grid.Column="1" Height="5" Maximum="1" VerticalAlignment="Center">
+        <ProgressBar.Template><ControlTemplate TargetType="ProgressBar">
+          <Grid><Border x:Name="PART_Track" Background="{StaticResource Raised}" CornerRadius="2.5"/>
+          <Border x:Name="PART_Indicator" Background="{StaticResource Lamp}" CornerRadius="2.5" HorizontalAlignment="Left"/></Grid>
+        </ControlTemplate></ProgressBar.Template>
+      </ProgressBar>
+    </Grid>
+
+    <Border Grid.Row="4" Background="{StaticResource Deep}" CornerRadius="10">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="14,6,6,2">
+          <Button x:Name="CopyLog" DockPanel.Dock="Right" Style="{StaticResource Quiet}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Icon}" FontSize="13" Margin="0,0,6,0"/><TextBlock x:Name="CopyLogText" FontSize="12"/></StackPanel></Button>
+          <TextBlock x:Name="ConsoleTitle" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <RichTextBox x:Name="Console" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="#C4C8CE" SelectionBrush="{StaticResource Lamp}"
+                     FontFamily="{StaticResource Mono}" FontSize="12" VerticalScrollBarVisibility="Auto" Margin="8,0,4,8"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Icon of the save in the PS2 menu: a plate bearing the image of the PSP game (ICON0.PNG).
 
   python -I -X utf8 icone.py folder     -> folder/icone.sys and folder/icone.icn

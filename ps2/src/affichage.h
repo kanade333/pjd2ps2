@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Screen, video memory and display list (a single DMA chain per frame, sent to the VIF1).
 #pragma once
 #include "formats.h"
@@ -53,11 +53,16 @@ extern float aff_taille;          // share of the screen taken by the picture, i
 Chaine *aff_debut(u8 r, u8 v, u8 b);  // starts a frame in the hidden buffer
 void aff_fin(void);                   // sends it, waits for the previous one, swaps the buffers
 void aff_attendre(void);              // waits until everything is drawn
+int aff_en_cours(void);               // 1: between aff_debut and aff_fin
 
 // Textures: `fichier` = start of the file that contains them. They enter video memory on demand.
 void aff_textures(TextureFichier *t, int n, const void *fichier);
 void aff_textures_vider(void);        // to be called before freeing a file that contains some
 void aff_lier_texture(Chaine *c, TextureFichier *t);
+// The last picture, kept as a background: it takes the first half of the texture memory from aff_geler to aff_degeler
+void aff_geler(void);
+void aff_gele(Chaine *c);
+void aff_degeler(void);
 #define VIDEO_L 480
 #define VIDEO_H 272
 void aff_lier_video(Chaine *c, const u8 *image);  // picture output by the IPU, copied to the end of the texture memory; NULL: the one already there

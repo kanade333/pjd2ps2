@@ -3,6 +3,7 @@
 /lyrics/
 /ps2/obj*/
 /ps2/local.mk
+/wii/obj*/
 /fabrique/obj/
 __pycache__/
 *.iso
@@ -42,3 +43,8 @@ __pycache__/
 !/perso/theme.mp3
 !/perso/theme.png
 !/perso/theme_titre.png
+# The pictures and the sounds of our own
+!/wii/outils/manettes.png
+!/wii/jeu/sons/*.wav
+!/save-manager/icon.png
+!/docs/guides/images/*.png

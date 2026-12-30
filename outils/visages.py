@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Our faces and our results scene, composed while looking at the models (TablesClip in ps2/src/formats.h)."""
 import math
 
@@ -66,4 +66,5 @@ def clip():
             4.2,                                            # a failure: the camera takes her standing, then goes down with her; higher, the ceiling would show
             1.18,                                           # PERFECT: the hand makes the V while her head and her hair hide it
             [a + 1 for a in ANIMATIONS],
-            .1]                                             # her shadow: just enough above the floor not to blink through it
+            .1,                                             # her shadow: just enough above the floor not to blink through it
+            -1, 0, 0, 0]                                    # every costume makes the poses of the scripts

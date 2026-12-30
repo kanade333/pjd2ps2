@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Converts an Alchemy scene (stage, effect, item, notes, cameras) into a file ready for the PS2.
 
   python -I -X utf8 scene.py scene.igb output.scn
@@ -81,6 +81,41 @@ def paquets_peau(sommets, longueurs, melange, faces):
     return r
 
 
+OS_MAX = 8          # matrices of a skinned piece (PeauFichier)
+
+
+def partager(sommets, longueurs, faces):
+    """A skinned piece moved by too many bones -> [(its bones, vertices, strips)], with OS_MAX bones at most each: every strip is cut
+    where one bone too many would come in, and its parts go with those that use the same ones"""
+    if faces:
+        sommets, longueurs = [sommets[i] for i in bandes_en_triangles(longueurs, [x[0] for x in sommets])], None
+        longueurs = [3] * (len(sommets) // 3)
+    utiles = lambda x: {x[2][0]} | ({x[2][1]} if x[3] < 1 else set())
+    morceaux, base = [], 0
+    for n in longueurs:
+        debut, os_ = base, set()
+        for i in range(base, base + n):
+            if len(os_ | utiles(sommets[i])) > OS_MAX:
+                morceaux.append((os_, debut, i))
+                debut = i - 2               # the next triangle needs the last two vertices again
+                os_ = set().union(*(utiles(sommets[k]) for k in range(debut, i)))
+            os_ = os_ | utiles(sommets[i])
+        morceaux.append((os_, debut, base + n))
+        base += n
+    r = []
+    for os_, a, b in morceaux:
+        if b - a < 3:
+            continue
+        g = min((g for g in r if len(g[0] | os_) <= OS_MAX), key=lambda g: len(g[0] | os_) - len(g[0]), default=None)
+        if g is None:
+            g = [set(), [], []]
+            r.append(g)
+        g[0] |= os_
+        g[1] += sommets[a:b]
+        g[2].append(b - a)
+    return [(sorted(o), s, l) for o, s, l in r]
+
+
 def bandes(longueurs):
     """Sequence of (vertex, flag): strips joined end to end, cut again to fit in the packets."""
     r, base = [], 0
@@ -118,6 +153,11 @@ def recouper(triangles, taille):
             m = milieu(a, b)
             pile += [(m, b, c), (a, m, c)]
     return r
+
+
+def couleurs_de(g, numeros=None):
+    """Sources of the animated colors: [2] times, [3] duration in ns, [4] 0 loops, 1 stops, [7] values. numeros: as in _pompes_de"""
+    return list(Scene._pompes_de(None, g, numeros).values())
 
 
 class Scene:
@@ -334,6 +374,14 @@ class Scene:
             ix, poids = g.ref(va[8]).donnees, list(struct.iter_unpack("<2f", g.ref(va[7]).donnees[:8 * n]))
             som = [(pos[i], uv[i], [min(x, len(peau) - 1) for x in ix[2 * i:2 * i + 2]], poids[i][0], col[i]) for i in range(n)]
             vif, boites = paquets_peau(som, longueurs, melange != SANS, faces), b""
+            if len(peau) > OS_MAX:
+                *centre, rayon = sphere(pos)
+                for os_, s, l in partager(som, longueurs, faces):
+                    rang = {x: k for k, x in enumerate(os_)}
+                    s = [(p, u, [rang[a], rang.get(b, rang[a])], w, c) for p, u, (a, b), w, c in s]
+                    self.pieces.append((image, noeud, self.couleur(etat) if ptr[2] < 0 else -1, (paquets_peau(s, l, melange != SANS, faces), b""),
+                                        len(s), melange, faces, 1 / q, centre, rayon * 3, ampleur, o[2], noeud_uv, [peau[x] for x in os_]))
+                return
         else:
             som = [(pos[i], ent[i], col[i], d) for i, d in suite]
             vif = paquets(som, melange != SANS, image >= 0)
@@ -385,8 +433,9 @@ class Scene:
             o_peau = 0
             if peau:
                 l = [self.os[x] for x in peau]
+                assert len(l) <= OS_MAX, f"{len(l)} bones"
                 inverses = t.ajouter(b"".join(struct.pack("<16f", *m) for _, m in l), 16)
-                o_peau = t.ajouter(struct.pack("<I8h3I", len(l), *([x for x, _ in l] + [-1] * 8)[:8], inverses, 0, 0))
+                o_peau = t.ajouter(struct.pack("<I8h3I", len(l), *([x for x, _ in l] + [-1] * OS_MAX)[:OS_MAX], inverses, 0, 0))
             struct.pack_into("<3i3I2Bh5f2I", t.d, o_pieces + 64 * i, image, noeud, coul, places[v][0], len(v[0]) // 16, n,
                              melange, faces, uv, q, *centre, rayon, o_peau, places[v][1])
             struct.pack_into("<f", t.d, o_pieces + 64 * i + 56, self.rangs.get(i, 0))

@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Reader for IGB files (Intrinsic Alchemy, version 8).
 
 The format describes its own classes: we read the types, the classes, then the
@@ -60,6 +60,9 @@ def _chaines(d, pos, longueurs):
     return r, pos
 
 
+EXACT = True           # False: what follows the end of a file is let through. An image changed by someone else, a translation for example, can hold some
+
+
 class Igb:
     def __init__(self, donnees):
         d = self.d = donnees
@@ -68,7 +71,7 @@ class Igb:
             raise ValueError("IGB signature missing")
         self.version, self.drapeaux = h[11] & 0xFFFF, h[11] >> 28
         # bit 31: root list, 30: external folders, 29: shared entries, 28: pools
-        if self.version != 8 or self.drapeaux & 0b1011 != 0b1011:
+        if self.version not in (8, 9) or self.drapeaux & 0b1011 != 0b1011:
             raise ValueError(f"unsupported version/flags: {h[11]:08x}")
         t_ent, n_ent, t_cls, n_cls, t_obj, n_obj, t_mem, n_mem, t_typ, n_typ = h[:10]
         pos = 48
@@ -154,7 +157,7 @@ class Igb:
         self._verifie(p_obj == pos + t_obj, "objects")
         self._verifie(p_mem == pos + t_obj + t_mem, "memory blocks")
         self.fin = p_mem
-        self._verifie(self.fin == len(d), f"end of file ({len(d) - self.fin} bytes too many)")
+        self._verifie(self.fin == len(d) or not EXACT and self.fin < len(d), f"end of file ({len(d) - self.fin} bytes too many)")
 
     @staticmethod
     def _verifie(ok, quoi):

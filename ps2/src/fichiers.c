@@ -1,6 +1,7 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "fichiers.h"
 #include "affichage.h"
+#include "disque.h"
 #include "formats.h"
 #include "nom.h"
 #include "secours.h"
@@ -58,7 +59,7 @@ int pilote_lancer(void *module, u32 taille)
 
 // PCSX2 does not imitate the MX4SIO adapter: its driver would freeze the I/O processor for good. On a console, the result of a VU0
 // division arrives a few cycles late; in PCSX2, at once.
-static int console(void)
+int console(void)
 {
     float retard = 0, q;
     for (int i = 0; i < 100; i++, retard += q)
@@ -121,6 +122,19 @@ int fichiers_init(const char *programme)
     return presents();
 }
 
+void fichiers_relancer(void)
+{
+    pret = 0;
+    if (lieu == CLE && !pilotes())
+        printf("ERROR: drivers of the %s\n", sd ? "SD card" : "USB stick");
+}
+
+void fichiers_ailleurs(void)
+{
+    if (lieu == CLE)
+        base[4] = '0' + (base[4] - '0' + 1) % 4;
+}
+
 void fichier_chemin(char *dest, const char *nom)
 {
     if (lieu == HOTE) {
@@ -128,17 +142,76 @@ void fichier_chemin(char *dest, const char *nom)
         return;
     }
     // the disc drive only sees about forty files per folder (same rules in outils/disque.py)
+    char perso[8] = "PERSO";     // sixteen songs in each: PERSO, PERSO1...
+    if (!strncmp(nom, "per", 3) && atoi(nom + 3) > 16)
+        perso[5] = '0' + (atoi(nom + 3) - 1) / 16;
     const char *dossier = !strncmp(nom, "att", 3) ? nom[3] < '3' ? "ATT0" : "ATT1" : !strncmp(nom, "bgm", 3) ? nom[3] < '4' ? "BGM" : "BGM1" :
                           !strncmp(nom, "cost", 4) ? nom[4] < '3' ? "COST0" : "COST1" : !strncmp(nom, "ch", 2) && nom[4] == '.' ? "CH" :
                           !strncmp(nom, "obj", 3) ? nom[3] > '0' || nom[4] > '7' ? "OBJ2" : nom[4] > '3' ? "OBJ1" : "OBJ0" :
                           !strncmp(nom, "gal", 3) && nom[6] == '.' ? nom[3] > '0' ? nom[4] > '1' ? "GAL3" : "GAL2" : nom[4] > '7' ? "GAL2" : nom[4] > '3' ? "GAL1" : "GAL0" :
-                          !strncmp(nom, "acte", 4) || !strncmp(nom, "piece", 5) ? "ROOM" :
-                          !strncmp(nom, "per", 3) ? "PERSO" : !strncmp(nom, "dec", 3) || !strncmp(nom, "danses", 6) ? "EDIT" :
+                          !strncmp(nom, "acte", 4) || !strncmp(nom, "piece", 5) || !strncmp(nom, "titre", 5) ? "ROOM" :
+                          !strncmp(nom, "per", 3) ? perso : !strncmp(nom, "dec", 3) || !strncmp(nom, "danses", 6) ? "EDIT" :
                           !strncmp(nom, "c1_", 3) ? "C1" : !strncmp(nom, "c2_", 3) ? "C2" : "";
     char *d = dest + sprintf(dest, "%s%s%s", lieu == DISQUE ? "cdrom0:\\" : base, dossier, !*dossier ? "" : lieu == DISQUE ? "\\" : "/");
     for (; *nom; nom++)
         *d++ = toupper((unsigned char)*nom);
     strcpy(d, lieu == DISQUE ? ";1" : "");
+}
+
+// ---- the sums: outils/disque.py writes them ----
+typedef struct { u32 nom, taille, premiere; } Compte;
+static struct { char magie[4]; u32 fichiers, sommes, controle; Compte f[]; } *comptes;
+
+u32 fichier_somme(const void *d, int n)      // of its 32-bit words, the last one completed by zeros
+{
+    const u32 *p = d;
+    u32 s = 0;
+    for (; n >= 16; n -= 16, p += 4)
+        s += p[0] + p[1] + p[2] + p[3];
+    for (; n >= 4; n -= 4)
+        s += *p++;
+    for (int i = 0; i < n; i++)
+        s += (u32)((const u8 *)p)[i] << 8 * i;
+    return s;
+}
+
+int fichier_juste(const void *d, int n, u32 sommes)
+{
+    const u32 *s = (const u32 *)sommes;
+    for (const u8 *p = d; n > 0; n -= UNITE, p += UNITE)
+        if (fichier_somme(p, n < UNITE ? n : UNITE) != *s++)
+            return 0;
+    return 1;
+}
+
+const u32 *fichier_sommes(const char *nom, u32 taille)
+{
+    u32 h = 0;
+    for (; *nom; nom++)
+        h = h * 31 + (u8)*nom;
+    for (u32 i = 0; comptes && i < comptes->fichiers; i++)
+        if (comptes->f[i].nom == h && comptes->f[i].taille == taille)
+            return (const u32 *)&comptes->f[comptes->fichiers] + comptes->f[i].premiere;
+    return NULL;
+}
+
+static void *lire(const char *nom, u32 *taille, void (*pendant)(void));
+
+void sommes_charger(void)
+{
+    u32 n;
+    if (lieu == HOTE)      // the files of the tests come and go
+        return;
+    comptes = lire("sommes.dat", &n, NULL);
+    if (comptes && (n < sizeof *comptes || memcmp(comptes->magie, "SOM1", 4) ||
+                    n != sizeof *comptes + comptes->fichiers * sizeof *comptes->f + comptes->sommes * 4 ||
+                    comptes->controle != fichier_somme(comptes->f, n - sizeof *comptes))) {
+        printf("ERROR: sommes.dat\n");
+        free(comptes);
+        comptes = NULL;
+    }
+    if (comptes)
+        disque_temoin("sommes.dat", comptes, n);
 }
 
 static void *lire(const char *nom, u32 *taille, void (*pendant)(void))
@@ -147,29 +220,29 @@ static void *lire(const char *nom, u32 *taille, void (*pendant)(void))
     fichier_chemin(chemin, nom);
     u32 depart = cycles();
     secours_note("reading %s", chemin);
-    int f = open(chemin, O_RDONLY);
+    int f = disque_ouvrir(nom);
     if (f < 0) {
         printf("ERROR: %s not found\n", chemin);
         return NULL;
     }
-    int n = lseek(f, 0, SEEK_END);
-    lseek(f, 0, SEEK_SET);
+    int n = disque_taille(f);
     u8 *d = memalign(64, (n + 63) & ~63);
     if (!d) {
         printf("ERROR: %s, out of memory for %d bytes\n", chemin, n);
-        close(f);
+        disque_fermer(f);
         return NULL;
     }
+    const u32 *sommes = fichier_sommes(nom, n);
     int lu = 0;
     while (lu < n) {
-        int k = read(f, d + lu, n - lu < MORCEAU ? n - lu : MORCEAU);
+        int k = disque_lire(f, d + lu, MORCEAU, sommes ? fichier_juste : NULL, (u32)(sommes + lu / UNITE));
         if (k <= 0)
             break;
         lu += k;
         if (pendant && n > MORCEAU)
             pendant();
     }
-    close(f);
+    disque_fermer(f);
     if (lu != n) {
         printf("ERROR: %s: %d bytes read out of %d\n", chemin, lu, n);
         free(d);

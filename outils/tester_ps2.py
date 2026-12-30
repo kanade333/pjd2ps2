@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """Runs a PS2 program in a test copy of PCSX2, on an invisible Windows desktop.
 
   python -I -X utf8 tester_ps2.py program.elf|game.iso|bios [seconds] [stop text] [program arguments]
@@ -6,7 +6,8 @@
 STRICT=ee, vu or lent (or ee,vu) in the environment: more faithful emulation, see below.
 CLE=image.img in the environment: USB stick plugged in (outils/cle_usb.py).
 BIOS=file in the environment: starts with this BIOS instead of the one set in the test emulator.
-CARTE=card.ps2 in the environment: this memory card in the first port, updated at the end, and none in the second.
+ENTIER=1 in the environment: complete start-up, with the pictures of the console, instead of going straight to the game; CLAVIER then counts from there.
+CARTE=card.ps2 in the environment: this memory card in the first port, updated at the end, and none in the second; CARTE=none: no card at all.
 CLAVIER="3:Return,5-5.5:Down" in the environment: keys to press, in seconds after the program starts
 (F8: screenshot by PCSX2, in the snaps folder of the copy in use, copied to $PHOTOS).
 The files the program writes to host: arrive next to the .elf; its captures cap_*.brut (640 x 448, RGBA)
@@ -135,6 +136,8 @@ def lancer(cible, duree=20.0, arret=None, arguments="", visible=False, clavier="
     cible = os.path.abspath(cible)
     assert len(arguments) < 250, "arguments too long: they would overwrite the program's memory"
     option = ["-elf", cible] if cible.lower().endswith(".elf") else ["--", cible]
+    if os.environ.get("ENTIER"):
+        option = ["-slowboot", *option]
     if arguments:
         option = ["-gameargs", arguments, *option]
     if bios:
@@ -165,10 +168,12 @@ def lancer(cible, duree=20.0, arret=None, arguments="", visible=False, clavier="
         for nom, v in {"Bios": d, "BIOS": f}.items():
             stricts, n = re.subn(rf"(?m)^{nom} = .*$", lambda _: f"{nom} = {v}", stricts)
             assert n == 1, nom
-    carte = os.environ.get("CARTE") and os.path.join(dossier, "memcards", "essai.ps2")
+    sans = os.environ.get("CARTE") == "none"
+    carte = not sans and os.environ.get("CARTE") and os.path.join(dossier, "memcards", "essai.ps2")
     if carte:
         shutil.copy2(os.environ["CARTE"], carte)
-        for nom, v in {"Slot1_Filename": "essai.ps2", "Slot2_Enable": "false"}.items():
+    if carte or sans:
+        for nom, v in {"Slot1_Enable": "false" if sans else "true", "Slot1_Filename": "essai.ps2", "Slot2_Enable": "false"}.items():
             stricts, n = re.subn(rf"(?m)^{nom} = .*$", f"{nom} = {v}", stricts)
             assert n == 1, nom
     films = os.path.join(dossier, "videos")
@@ -205,7 +210,7 @@ def lancer(cible, duree=20.0, arret=None, arguments="", visible=False, clavier="
             if not tenir and ("Trap exception" in texte or "ERROR: Game files" in texte or "ERROR: crash" in texte or "ERROR: The display" in texte):
                 raison = "crash"
                 break
-            if plan and (bios or ": start (" in texte):
+            if plan and (bios or os.environ.get("ENTIER") or ": start (" in texte):
                 threading.Thread(target=taper, args=(u, bureau, pi.pid, plan), daemon=True).start()
                 plan = []
     finally:

@@ -1,4 +1,4 @@
-; pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+; PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 ; VU1: rigid triangle strips (one matrix), vertex color x piece color.
 ; Written for this game from the draw/vu1 example of the PS2SDK (draw_3D.vsm), modified:
 ; (c) 2020 h4570 Sandro Sobczyński <sandro.sobczynski@gmail.com>, Licenced under Academic Free License version 2.0 (licenses/AFL-2.0.txt)

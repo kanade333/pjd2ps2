@@ -1,4 +1,4 @@
-# pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+# PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """The data of each song, mostly deduced from the readable files of the disc: their names, and what they contain. A few facts that they
 do not tell were noted while studying the game (the costumes of the guests, the order of the voices of the results).
 
@@ -32,9 +32,8 @@ BASES = NOMBRE - len(CHANTEES)
 VARIANTES = {BASES + i: (base, INVITES[voix]) for i, (voix, base, _) in enumerate(CHANTEES)}
 ORDRE = list(range(NOMBRE))
 CLICS = ["EDIT_002.adx"]                                                          # the sound of a successful note: the same for all songs
-# Our choice for the menus, by length and pitch, in the order of son.h: a pip for the cursor, two notes for OK, a falling one to go back, a dry
-# tick for the count of the results, a bell for a good rank, a low thump for the others
-BRUITS = ["se_sy_20.adx", "se_sy_24.adx", "se_sy_15.adx", "se_sy_11.adx", "se_sy_00.adx", "se_sy_14.adx"]
+# The sounds of the menus, in the order of son.h: cursor, OK, back, count of the results, good rank, other ranks. Recognized by listening to the game
+BRUITS = ["se_sy_07.adx", "se_sy_01.adx", "se_sy_08.adx", "se_sy_20.adx", "se_sy_19.adx", "se_sy_27.adx"]
 BRUITS += [f"SEGA_{n:03}.adx" for n in (10, 9, 8, 7, 6)]                          # the voices of the results, from the failed song to the perfect one
 
 # Two corrections to the rules below, made by looking at the pictures (songs starting from 0, effects from 1)

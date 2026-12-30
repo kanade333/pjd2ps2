@@ -1,11 +1,13 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // The start of the program.
 #include "nom.h"
 #include "affichage.h"
+#include "disque.h"
 #include "fichiers.h"
 #include "jeu.h"
 #include "manette.h"
 #include "options.h"
+#include "panne.h"
 #include "partie.h"
 #include "secours.h"
 #include "son.h"
@@ -90,6 +92,8 @@ int main(int argc, char **argv)
     aff_init();  // from here on the screen belongs to the game
     if (!bon || !jeu_charger())
         secours_arret("Game files damaged. Please copy them again.");
+    sommes_charger();
+    disque_principal();
     if (essais(argc, argv))
         SleepThread();
     int chanson = 0, niveau = 1;
@@ -110,6 +114,8 @@ int main(int argc, char **argv)
     jeu_debut(chanson, niveau);
     static Manette m;
     for (u32 n = 0;; n++) {
+        if (panne_en_jeu())
+            jeu_reprendre();
         manette_lire(&m);
         jeu_avancer(&m);
         jeu_image();

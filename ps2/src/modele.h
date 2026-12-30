@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Skinned model: textures, VIF1 batches, morph targets.
 #pragma once
 #include "affichage.h"
@@ -21,3 +21,6 @@ void modele_liberer(Modele *m);
 int modele_lot(const Modele *m, const char *nom);  // batch number, -1 if missing
 // matrices: one final matrix (all the way to the screen) per entry of m->matrices
 void modele_dessiner(Modele *m, Chaine *c, const Mat4 *matrices);
+// the see-through batches, left aside by modele_dessiner
+int modele_voile(const Modele *m, float centre[3]);  // 1: there are some; their middle at rest
+void modele_voiles(Modele *m, Chaine *c, const Mat4 *matrices);

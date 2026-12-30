@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "planche.h"
 #include "camera.h"
 #include "fichiers.h"
@@ -160,6 +160,20 @@ void plan_boite(const Planche *p, int n, float x, float y, float l, float h, u32
     rectangle(plan_x(x), plan_y(y, zone), plan_x(x + l), plan_y(y + h, zone), couleur, &p->m[n], 0);
 }
 
+void plan_tranche(const Planche *p, int n, float x, float y, float l, float v0, float v1, u32 couleur, int zone)
+{
+    if (!p->f || (u32)n >= p->f->n_morceaux || l <= 0)
+        return;
+    MorceauFichier m = p->m[n];
+    const int a = (int)(v0 * m.h + 0.5f), b = (int)(v1 * m.h + 0.5f);
+    m.y += a;
+    m.h = b - a;
+    if (b <= a)
+        return;
+    ouvrir(&p->f->texture);
+    rectangle(plan_x(x), plan_y(y, zone), plan_x(x + l), plan_y(y + m.h, zone), couleur, &m, 0);
+}
+
 void plan_degrade(float x, float l, u32 gauche, u32 droite)
 {
     ouvrir(NULL);
@@ -172,20 +186,20 @@ void plan_degrade(float x, float l, u32 gauche, u32 droite)
     ouvert = 0;
 }
 
-void plan_fond(const Planche *p, int n)
+void plan_fond(const Planche *p, int n, u32 couleur)
 {
-    plan_image(p, n, 0, 0, 1, BLANC, COIN);
+    plan_image(p, n, 0, 0, 1, couleur, COIN);
     float haut = plan_y(0, AU_MILIEU), bas = plan_y(272, AU_MILIEU);
     if (!p->f || haut < 1)
         return;
     MorceauFichier m = p->m[n];
     m.h = 1;
-    rectangle(0, 0, LARGEUR, haut, BLANC, &m, 0);
+    rectangle(0, 0, LARGEUR, haut, couleur, &m, 0);
     m.y += p->m[n].h - 1;
-    rectangle(0, bas, LARGEUR, HAUTEUR, BLANC, &m, 0);
+    rectangle(0, bas, LARGEUR, HAUTEUR, couleur, &m, 0);
 }
 
-void plan_couvrir(const Planche *p, int n, float part)
+void plan_couvrir(const Planche *p, int n, float part, u32 couleur)
 {
     if (!p->f)
         return;
@@ -196,7 +210,7 @@ void plan_couvrir(const Planche *p, int n, float part)
         m.l = l;
     }
     ouvrir(&p->f->texture);
-    rectangle(0, 0, LARGEUR, HAUTEUR, BLANC, &m, 0);
+    rectangle(0, 0, LARGEUR, HAUTEUR, couleur, &m, 0);
 }
 
 void plan_voile(u32 couleur)
@@ -259,6 +273,28 @@ float plan_largeur(const Planche *police, const char *texte)
             l += police->m[n].l * ajuster(police, n);
     }
     return l;
+}
+
+const char *plan_couper(const Planche *police, const char *texte, float large, int mots, char *ligne)
+{
+    const char *p = texte, *fin = NULL, *suite = NULL;     // the end of the last whole word, and the start of the next one
+    float l = 0;
+    while (*p) {
+        const char *ici = p;
+        int n = caractere(police, &p);
+        l += n < 0 ? 0 : police->m[n].l * ajuster(police, n);
+        if (mots && *ici == ' ' && ici > texte)
+            fin = ici, suite = p;
+        if (l > large && ici > texte) {
+            p = fin ? suite : ici;
+            fin = fin ? fin : ici;
+            break;
+        }
+    }
+    const int n = (*p ? fin : p) - texte;
+    memcpy(ligne, texte, n);
+    ligne[n] = 0;
+    return p;
 }
 
 void plan_texte(const Planche *police, float x, float y, float echelle, u32 couleur, int zone, const char *texte)

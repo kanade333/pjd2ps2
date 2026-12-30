@@ -1,0 +1,21 @@
+READINGS OF KANJI (src/Core/readings.gz, inside the program)
+
+This program uses the JMdict/EDICT and KANJIDIC dictionary files. They belong to the Electronic Dictionary Research and Development Group
+(EDRDG), and are used under the Group's licence.
+
+    JMdict/EDICT    https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project
+    KANJIDIC        https://www.edrdg.org/wiki/index.php/KANJIDIC_Project
+    The Group       https://www.edrdg.org/
+    Its licence     https://www.edrdg.org/edrdg/licence.html
+                    Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+                    https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+What was taken      JMdict_e.gz, created 2026-12-30, and kanjidic2.xml.gz, version 2026-364: Japanese words of up to 8 signs with their readings,
+                    and the readings of each kanji. No meaning, no translation, no SKIP code.
+What was changed    tools/make_readings.py sorts the readings, the most usual ones first, and writes them in one small table.
+This table          is under the same licence, CC BY-SA 4.0. The rest of the program is under its own (LICENSE).
+Keeping it recent   the table is made again from the latest files before each new version. Anyone can do it:
+                    python -I -X utf8 tools/make_readings.py JMdict_e.gz kanjidic2.xml.gz
+                    then build the program again. Both files are at https://www.edrdg.org/wiki/index.php/Main_Page
+
+No warranty. The Group does not endorse this program.

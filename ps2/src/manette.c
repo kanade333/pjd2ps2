@@ -1,4 +1,4 @@
-// pjd2ps2 (c) 2026 the pjd2ps2 authors; license GPL-3.0-or-later, with the additional permission in licenses/pjd2ps2.txt
+// PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "manette.h"
 #include "fichiers.h"
 #include "secours.h"
@@ -36,6 +36,7 @@ void manette_init(void)
     printf("PORTAGE: controller bus %s, adapter %d\n", bus, adaptateur);
     if (!bon)
         printf("ERROR: controller modules\n");
+    analogique = 0;
     padInit(0);
     padPortOpen(0, 0, zone);
 }
@@ -76,5 +77,6 @@ int manette_repete(const Manette *m, int *tenue, int moins, int plus)
 {
     int sens = m->boutons & moins ? -1 : m->boutons & plus ? 1 : 0;
     *tenue = !sens || m->appuis & (moins | plus) ? 0 : *tenue + 1;
-    return *tenue && (*tenue < 20 || *tenue % 5) ? 0 : sens;
+    return *tenue && (*tenue < 12 || *tenue % 3)  // 0.2 s, then every 0.05 s, as on the PSP
+           ? 0 : sens;
 }
