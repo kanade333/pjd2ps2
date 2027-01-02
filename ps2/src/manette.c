@@ -1,5 +1,6 @@
 // PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 #include "manette.h"
+#include "affichage.h"
 #include "fichiers.h"
 #include "secours.h"
 #include <loadfile.h>
@@ -10,11 +11,12 @@
 static char zone[256] __attribute__((aligned(64)));
 static int analogique;
 
-static int partagee, adaptateur;
+static int partagee, adaptateur, prudente;
+void manette_prudente(void) { prudente = 1; }
 int manette_partagee(void) { return partagee; }
 int manette_adaptateur(void) { return adaptateur; }
 
-void manette_init(void)
+int manette_init(void)
 {
     // the SD card driver, ours or the one of Open PS2 Loader when it reads the ISO from the adapter: its slot is left alone from here on
     smod_mod_info_t m;
@@ -24,21 +26,41 @@ void manette_init(void)
     // With an adapter, never the SIO2MAN of the console: the SD card driver cannot make it wait. Before October 2026, Open PS2 Loader left
     // none at all: then XSIO2MAN of the console, because the one of the kit has two libraries, and the driver, already there, would only
     // hold the one that our modules do not use (the first consoles have no XSIO2MAN)
+    // The virtual memory card of a loader (its module, mcemu, changes the calls to SIO2MAN) also wants the modules of the kit: with the one of PSBBN
+    // Nexus, the modules of the console stop the I/O processor for good at the first look at the card.
     int r = 0, n = 0, la = smod_get_mod_by_name("sio2man", &m) > 0;
-    if (!adaptateur)
+    // the same for its imitation of a controller (pademu), which answers instead of SIO2MAN and never gives the bus back
+    const int virtuelle = smod_get_mod_by_name("mcemu", &m) > 0 || smod_get_mod_by_name("pademu", &m) > 0;
+    if (!adaptateur && !virtuelle && !prudente)
         n = SifLoadStartModule("rom0:SIO2MAN", 0, NULL, &r);
-    else if (!la && SifLoadModule("rom0:XSIO2MAN", 0, NULL) < 0)
+    else if (!la && (!adaptateur || SifLoadModule("rom0:XSIO2MAN", 0, NULL) < 0))
         PILOTE(sio2man);
-    partagee = adaptateur || (n >= 0 && r == 1);
+    partagee = adaptateur || virtuelle || prudente || (n >= 0 && r == 1);
     int bon = partagee ? PILOTE(padman) : n >= 0 && SifLoadModule("rom0:PADMAN", 0, NULL) >= 0;
     const char *bus = partagee ? "shared, modules of the kit" : "of the console";
-    secours_note("controller bus %s%s%s", bus, !adaptateur ? "" : la ? ", SD card" : ", SD card, X", bon ? "" : ": failed");
-    printf("PORTAGE: controller bus %s, adapter %d\n", bus, adaptateur);
+    secours_note("controller bus %s%s%s%s", bus, !adaptateur ? "" : la ? ", SD card" : ", SD card, X", virtuelle ? ", virtual card" : "", bon ? "" : ": failed");
+    printf("PORTAGE: controller bus %s, adapter %d, virtual card %d\n", bus, adaptateur, virtuelle);
     if (!bon)
         printf("ERROR: controller modules\n");
     analogique = 0;
-    padInit(0);
-    padPortOpen(0, 0, zone);
+    if (bon) {                   // without its module, padInit waits for ever
+        padInit(0);
+        padPortOpen(0, 0, zone);
+    }
+    return bon;
+}
+
+int manette_tenus(void)
+{
+    for (int i = 0, vues = 0; i < 60; i++) {
+        struct padButtonStatus b;
+        for (u32 t = cycles(); cycles() - t < 17 * 294912;)
+            ;
+        const int etat = padGetState(0, 0);      // the last one: a controller without settings
+        if ((etat == PAD_STATE_STABLE || etat == PAD_STATE_FINDCTP1) && padRead(0, 0, &b) && b.btns && ++vues >= 4)      // 0, sixteen buttons at once: nothing has been read yet
+            return 0xffff ^ b.btns;
+    }
+    return 0;
 }
 
 static float axe(u8 v)

@@ -3,7 +3,10 @@
 #pragma once
 #include <tamtypes.h>
 
-int son_init(void);
+enum { SON_AUTREMENT = 1, SON_AUCUN = 9 };
+int son_init(int premiere);          // and the first sound effects, those of commun.pak. Tries several ways, each with its time, then goes on without sound;
+                                     // 0: the files did not come back
+extern int son_essai_bloque;         // tests
 
 // Music. Time is in 1/100000 s, as in the scripts; it is negative while waiting for the start.
 void musique_changer(const char *nom, float debut, float duree, float sortie, float entree);
@@ -28,7 +31,8 @@ int musique_verifier(const char *sortie, int secteurs);  // tests: decodes to a 
 
 // Around a new start of the I/O processor
 void son_arreter(void);
-int son_relancer(void);              // 0: no more sound
+int son_avant(void);                 // 1: the way that worked starts the sound before anything else
+int son_relancer(void);              // 0: the sound has just been lost, and what is left of it may still hold the I/O processor: it has to start again
 
 typedef struct { u32 ruptures, file_min, reserve_min, decodage; s32 ecart; int remplie; u32 bruits, muets; } MesuresSon;  // muets: sound effects with no free voice
 extern MesuresSon son_mesures;
@@ -39,7 +43,6 @@ enum { BRUIT_CURSEUR, BRUIT_OK, BRUIT_RETOUR, BRUIT_COMPTE, BRUIT_BON_RANG, BRUI
        BRUIT_REFUS, BRUIT_PAGE, BRUIT_LISTE, BRUIT_ENVOL, BRUIT_TENUE_PART, BRUIT_TENUE_VIENT, BRUIT_TITRE, BRUIT_TUNNEL,  // MENUS in fabriquer.py
        BRUIT_RIN, BRUIT_LEN = BRUIT_RIN + 5, BRUIT_CHAMBRE = BRUIT_LEN + 5, BRUIT_GENERIQUE = BRUIT_CHAMBRE + 19,
        BRUIT_LOGOS = BRUIT_GENERIQUE + 3, BRUIT_DLC = BRUIT_LOGOS + 2, N_BRUITS };
-int bruits_charger(void);
 void bruits_chambre(void);  // those of the room, once its pack is loaded
 void bruits_generique(void);  // jump, "SEGA", thanks
 void bruits_logos(void);      // the two voices of the first logo

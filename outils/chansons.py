@@ -36,11 +36,12 @@ CLICS = ["EDIT_002.adx"]                                                        
 BRUITS = ["se_sy_07.adx", "se_sy_01.adx", "se_sy_08.adx", "se_sy_20.adx", "se_sy_19.adx", "se_sy_27.adx"]
 BRUITS += [f"SEGA_{n:03}.adx" for n in (10, 9, 8, 7, 6)]                          # the voices of the results, from the failed song to the perfect one
 
-# Two corrections to the rules below, made by looking at the pictures (songs starting from 0, effects from 1)
-UNE_FOIS = {(3, 4), (3, 5)}                                                       # veils that came back every second over the scene
+# Three corrections to the rules below, made by looking at the pictures (songs starting from 0, effects from 1)
+UNE_FOIS = {(18, 13)}                                                             # a sun flare that stayed over the white of the end
 A_L_ECRAN = {(18, 9), (24, 11)}                                                   # a sun flare and petals, lost in the scene
-# Our choice for song 15, whose stages exist by day and in the evening: the evening for its beginning and its end
-SOIR = {1: "obj_map_yugata.igb", 2: "obj_map_yugata.igb", 3: "obj_map_yugata.igb", 6: "obj_map_yugata.igb", 7: "obj_map_yugata.igb"}
+INVISIBLES = {(3, 14), (14, 2)}                                                   # a glow and a grey veil, that the game never shows
+# The stages of song 15 exist by day and in the evening: the evening for the title, which has its own, and for these three
+SOIR = {1: "obj_map_yugata_titl", 2: "obj_map_yugata.igb", 3: "obj_map_yugata.igb", 7: "obj_map_yugata.igb"}
 
 
 def base(k):
@@ -90,10 +91,23 @@ def concerts():
 
 @functools.lru_cache(None)
 def dessins():
-    """{illustrated song: its series of pictures}: as many as its script shows"""
+    """{illustrated song: its series of pictures}: as many as its script shows; those that have as many are on the disc in the order of the songs"""
     series = collections.Counter(n[:5] for n in RANGS if re.fullmatch(r"SGI\d\d_99_\d\d\.png", n))
     montrees = lambda k: max(p[0] for _, nom, p in script(k) if nom == "DECOR")
-    return repartir([k for k in range(BASES) if not vues(k)], sorted(series), lambda k, s: abs(series[s] - montrees(k)))
+    ordre = sorted(series, key=lambda s: RANGS[s + "_99_00.png"])
+    return repartir([k for k in range(BASES) if not vues(k)], ordre, lambda k, s: abs(series[s] - montrees(k)))
+
+
+@functools.lru_cache(None)
+def laisses(k):
+    """{effect, from 1: how long the script leaves it, at most, in seconds}: until it ends the number given to it, or until the end of the song"""
+    s, r = script(k), {}
+    for j, (debut, nom, p) in enumerate(s):
+        if nom == "EFFET":
+            # the next time that this number comes: it can also be given to another effect, and this one stays
+            suite, t = next(((x, t) for t, x, q in s[j + 1:] if x == "EFFET" and q[4] == p[4] or x == "EFFET_FIN" and q[0] == p[4]), ("", 0))
+            r[p[0]] = max(r.get(p[0], 0), (t if suite == "EFFET_FIN" else s[-1][0]) - debut)
+    return r
 
 
 @functools.lru_cache(None)
@@ -127,7 +141,8 @@ def etoiles(k):
 
 
 def parties(fichier):
-    """Parts of a scene, which the script shows one by one: [{duration, pumps (color animations), nodes, points, opaque}]"""
+    """Parts of a scene, which the script shows one by one: [{duration, pumps (color animations), blinks (its colors change, not its opacity),
+    what starts over by itself (movement, texture), nodes, number of pieces, points, solid ones}]"""
     g = igb.ouvrir(os.path.join(chemins.DONNEES, fichier))
     info = next(o for o in g.liste(g.ref(g.racine)) if isinstance(o, igb.Objet) and o.est("igSceneInfo"))
     pompes = {}
@@ -143,6 +158,8 @@ def parties(fichier):
             s, l = g.ref(o[10]), o[8]
             if s is not None and s.est("igTransformSequence1_5") and s[11] >= 0 and scene._temps(g, s[11]):
                 vus.append(s[18])                        # its duration, as the file gives it
+                if not s[8]:
+                    r["boucles"].add("texture" if o[9] == scene.CIBLE_TEXTURE else "movement")
                 l = list(scene.IDENTITE)                 # its size and place at the middle of the animation
                 for champ, bit, ou in (4, 8, (0, 5, 10)), (2, 1, (12, 13, 14)):
                     v = scene._suite(g, s[champ], 3) if s[15] & bit else ()
@@ -162,9 +179,11 @@ def parties(fichier):
                 elif a.est("igGeometryAttr1_5"):
                     va = g.ref(a[4])
                     ptr = struct.unpack("<20i", g.ref(va[2]).donnees)
-                    r["opaque"] |= opaque
-                    for x, y, z in struct.iter_unpack("<3f", g.ref(ptr[0]).donnees[:12 * va[3]]):
-                        r["points"].append([x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i] for i in range(3)])
+                    points = [[x * m[i] + y * m[4 + i] + z * m[8 + i] + m[12 + i] for i in range(3)]
+                              for x, y, z in struct.iter_unpack("<3f", g.ref(ptr[0]).donnees[:12 * va[3]])]
+                    r["pieces"] += 1
+                    r["points"] += points
+                    r["pleins"] += points if opaque else []
         if o.est("igGroup"):
             for x in g.liste(g.ref(o[7])):
                 visite(x, m, opaque, r, vus)
@@ -173,24 +192,40 @@ def parties(fichier):
     assemblage = all(e[2] == "sceneGraph" for e in enfants)      # several scenes gathered in one file, or only one
     resultat = []
     for groupe in [[e] for e in enfants] if assemblage else [enfants]:
-        r, vus = {"pompes": set(), "noeuds": [], "points": [], "opaque": False}, [0]
+        r, vus = {"pompes": set(), "boucles": set(), "noeuds": [], "pieces": 0, "points": [], "pleins": []}, [0]
         for e in groupe:
             visite(e, scene.IDENTITE, True, r, vus)
         r["duree"] = max(vus) / 1e9
         r["pompes"] = (*sorted(r["pompes"]), -1, -1)[:2]
+        teintes = [scene._suite(g, s[7], 4) for s in scene.couleurs_de(g, set(r["pompes"]))]
+        change = lambda quoi: any(abs(x - y) > .02 for v in teintes for t in v for x, y in zip(t[quoi], v[0][quoi]))
+        r["clignote"] = change(slice(3)) and not change(slice(3, 4))
         resultat.append(r)
     return resultat
 
 
 def couche(p):
     """(fixed to the screen, drawn with the stage): just in front of the origin, within what a camera sees, it is made for the screen;
-    wider than the scene, or solid and large, it is part of the stage"""
+    wider than the scene, or with solid pieces over a large part of it, it is part of the stage"""
     axes = list(zip(*p["points"])) or [(0,)] * 3
     x, y, z = (sorted(a)[len(a) // 2] for a in axes)
-    if max(axes[2]) <= .5 and -14 < z and max(abs(x), abs(y)) <= abs(z) + .3:
+    if max(axes[2]) < 1 and -14 < z and max(abs(x), abs(y)) <= abs(z) + .3:
         return 1, 0
-    large = max(max(a) - min(a) for a in axes)
-    return 0, int(large > (19 if p["opaque"] else 110))
+    large = lambda points: max((max(a) - min(a) for a in zip(*points)), default=0)
+    return 0, int(large(p["pleins"]) > 19 or large(p["points"]) > 130)
+
+
+def fin(k, i, p, place):
+    """What effect i (from 1) does at the end of its duration: 1 it goes away, 2 it waits for the script, its colors stopped, 3 they start over"""
+    trop = laisses(k).get(i, 0) - p["duree"]             # how long the script leaves it after that
+    fixe = p["pompes"][0] < 0                            # no animated colors: nothing fades it out
+    if (k, i) in UNE_FOIS | INVISIBLES:
+        return 1
+    if place == (1, 0) and fixe and p["pieces"] == 1 and "texture" in p["boucles"] and trop > .01:
+        return 1                                         # a veil, that would come back over the scene; snow and petals have several pieces
+    if p["duree"] and .05 < trop < 1 and ("movement" in p["boucles"] or fixe and place == (0, 0)):
+        return 1                                         # just too long, by more than an image: it would start again, or stay in the scene
+    return 3 if p["clignote"] and trop > p["duree"] else 2      # 3: lights that stay on much longer than their duration
 
 
 def objet(k, decor, noeud, fichier=None):
@@ -226,7 +261,8 @@ def chanson(k):
     objets = [o for i, p in enumerate(d) for n0 in p["noeuds"] if (o := objet(b, i if fond else 0, n0))]
     effets = []
     for i, p in enumerate(parties(f"pve_{n}.igb"), 1):
-        effets.append((1 if (b, i) in UNE_FOIS else 2, *((1, 0) if (b, i) in A_L_ECRAN else couche(p)), *p["pompes"], p["duree"]))
+        place = (1, 0) if (b, i) in A_L_ECRAN else couche(p)
+        effets.append((fin(b, i, p, place), *place, *p["pompes"], 0 if (b, i) in INVISIBLES else p["duree"]))
     return {"nom": interface.nom_en_image(k), "tempo": tempo(b), "son": SONS[son], "fond": fond,
             "fonds": [(*p["pompes"], p["duree"]) for p in d] if fond else [], "decors": decors,
             "clic": CLICS[0], "costume": VARIANTES[k][1] if k in VARIANTES else 0, "danse": danse, "danse_no": RANGS[danse],

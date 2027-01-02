@@ -687,7 +687,7 @@ static u32 vivre(int lecteur)                             // -> A_AUTRE: the men
 }
 
 // --- the PV Gallery: clips and not songs, and the modules of the two who dance --------------------------------------
-static struct { char magie[4]; u32 somme; Recueil r[LISTES]; u16 duo[2]; u8 libre[12]; } rec ATTRIBUTE_ALIGN(32); static int n_rec;   // the playlists, in a file of their own: the first n_rec are there; duo: the two of the gallery, 0 = the ones of the player
+static struct { char magie[4]; u32 somme; Recueil r[LISTES]; u16 duo[2]; u32 ordre; u8 libre[8]; } rec ATTRIBUTE_ALIGN(32); static int n_rec;   // the playlists, in a file of their own: the first n_rec are there; duo: the two of the gallery, 0 = the ones of the player; ordre: one more each time it is written
 static const Recueil *montre;                             // the one that is on the screen
 static struct { u16 perso, numero; } *mods; static int n_mods;   // all the modules, one character after the other
 static struct { Perso *p; u8 *d; f32 a; u64 t; } mannequin;   // who shows a module, on the right; a: how they are turned
@@ -794,13 +794,22 @@ static int un_morceau(void)
 static Recueil eb; static int en_main;                    // eb: the one that is being changed; en_main: its line that will move, -1
 static void echanger(u16 *l, u16 (*m)[2], int a, int b) { u16 t = l[a], v[2]; l[a] = l[b]; l[b] = t; memcpy(v, m[a], 4); memcpy(m[a], m[b], 4); memcpy(m[b], v, 4); }
 static u32 somme_rec(void) { u32 h = 2166136261u; const u8 *p = (const u8 *)rec.r; for (u32 i = 0; i < sizeof rec - 8; i++) h = (h ^ p[i]) * 16777619u; return h; }
+static Suivi rec_suivi; static int rec_muet;             // what has to be known to write it again, see garde.h; how many times nothing answered
+static int recueils_entiers(const void *d, s32 n) { return n == sizeof rec && !memcmp(rec.magie, "PLA2", 4) && rec.somme == somme_rec(); }      // d: always rec
+static u32 recueils_ordre(const void *d) { (void)d; return rec.ordre; }      // of several, the one that was written last
 static const char *fichier_rec(void) { return galerie_ ? "playclip.bin" : "playlist.bin"; }
 static void lire_recueils(void)
 {
-    int l = garde_lire(fichier_rec(), &rec, sizeof rec); if (l != sizeof rec || memcmp(rec.magie, "PLA2", 4) || rec.somme != somme_rec()) memset(&rec, 0, sizeof rec);
+    int l = garde_lire(fichier_rec(), &rec, sizeof rec, recueils_entiers, recueils_ordre, &rec_suivi); rec_muet = garde_muette(l); if (l < 0) memset(&rec, 0, sizeof rec);
     n_rec = 0; while (n_rec < LISTES && rec.r[n_rec].n) n_rec++; DIRE("room playlists: %d (%d)\n", n_rec, l);
 }
-static void garder_recueils(void) { memcpy(rec.magie, "PLA2", 4); rec.somme = somme_rec(); int r = garde_ecrire(fichier_rec(), &rec, sizeof rec); DIRE("room playlists written: %d\n", r); if (r) demander(page_nue, 0, "The playlists", "could not be saved.", ""); }
+static int retrouver_recueils(void)                      // nothing answered when the page was opened. If it does now, what was made meanwhile comes after what was there. 1 = they can be written
+{
+    static Recueil neufs[LISTES]; const int n = n_rec; u16 duo[2]; memcpy(neufs, rec.r, sizeof neufs); memcpy(duo, rec.duo, sizeof duo); const int muet = rec_muet; lire_recueils();
+    if (rec_muet) rec_muet += muet; int k = 0; while (k < n && n_rec < LISTES) rec.r[n_rec++] = neufs[k++]; if (duo[0] | duo[1]) memcpy(rec.duo, duo, sizeof duo); return k == n && rec_muet != 2;      // the third time, it is the file that cannot be read, and not the card: it goes aside
+}
+static const char *aucune(void) { return rec_muet ? "They cannot be read now." : "There is no playlist yet."; }
+static void garder_recueils(void) { sauvegarde_attendre(); int r = -1; if (!rec_muet || retrouver_recueils()) { rec.ordre++; memcpy(rec.magie, "PLA2", 4); rec.somme = somme_rec(); r = garde_ecrire(fichier_rec(), &rec, sizeof rec, &rec_suivi); if (r >= 0) r = rec_muet = 0; } DIRE("room playlists written: %d\n", r); if (r) demander(page_nue, 0, "The playlists", "could not be saved.", ""); }
 static void oter_recueil(int k) { n_rec--; memmove(&rec.r[k], &rec.r[k + 1], (n_rec - k) * sizeof *rec.r); memset(&rec.r[n_rec], 0, sizeof *rec.r); garder_recueils(); }
 static void voir_recueil(const Recueil *r, int k)
 {
@@ -822,7 +831,7 @@ static int perdre(void) { return demander(page_nue, 1, "There is no song in it."
 static int modifier(int k)                                // eb, for the place k: 0 = a new one was given up
 {
     for (int c = 0, plus = !eb.n;;) {
-        if (plus) { if (ajouter()) { c = eb.n - 1; if (k == n_rec) { rec.r[n_rec++] = eb; garder_recueils(); } } else if (!eb.n) { if (perdre()) return 0; continue; } plus = 0; }
+        if (plus) { if (ajouter()) { c = eb.n - 1; if (k == n_rec) { rec.r[n_rec++] = eb; garder_recueils(); k = n_rec - 1; if (memcmp(&rec.r[k], &eb, sizeof eb)) return 1; } } else if (!eb.n) { if (perdre()) return 0; continue; } plus = 0; }
         en_main = -1; page_recueil("Edit a playlist", barre_ebauche, 1); pg.ligne = ligne_ebauche; rayons[0].c = c; voir_recueil(&eb, 0);
         while (!plus) {
             u32 m = lister(0, 0, NULL, A_RETOUR | A_QUITTER | A_AVANT | A_APRES | A_EDITER | A_AUTRE | (galerie_ ? A_OK : 0)); c = pg.l->c;
@@ -863,7 +872,7 @@ static int creer(void)
 }
 static void supprimer(void)
 {
-    if (!n_rec) { demander(page_nue, 0, "", "There is no playlist yet.", ""); return; }
+    if (!n_rec) { demander(page_nue, 0, "", aucune(), ""); return; }
     page_recueil("Delete a playlist", NULL, 0); remplir_recueil(0);
     while (n_rec) {
         int oui = lister(0, n_rec - 1, remplir_recueil, A_OK | A_RETOUR | A_QUITTER) == A_OK; son_bruit(oui ? B_OK : B_RETOUR); partir(); if (!oui) return;
@@ -876,7 +885,7 @@ static void boite_a_musique(void)
     for (int c = 0, neuf = 1, fois = 0;;) {
         if (neuf) { vue.genre = V_BOITE; memcpy(vue.o, o, sizeof o); vue.yaw = 225.72f; vue.haut = 22.02f; eclaircir(fois++ ? .03f : .33f); }
         if ((c = choix(NULL, noms, 5, c)) < 0) return; neuf = 0;
-        if (!c) neuf = un_morceau(); else if (c == 1 && n_rec) neuf = recueils(0); else if (c == 2 || (c == 1 && demander(page_nue, 1, "There is no playlist yet.", "Make one?", ""))) neuf = creer(); else if (c == 3) supprimer();
+        if (!c) neuf = un_morceau(); else if (c == 1 && n_rec) neuf = recueils(0); else if (c == 2 || (c == 1 && demander(page_nue, 1, aucune(), "Make one?", ""))) neuf = creer(); else if (c == 3) supprimer();
     }
 }
 static void galerie(void)                                 // it begins behind a loading picture, and leaves its page as it is
@@ -885,7 +894,7 @@ static void galerie(void)                                 // it begins behind a 
     galerie_ = 1; image(&chambre_img, "chambre.tex"); lire_recueils(); memset(&mannequin, 0, sizeof mannequin); lec.boucle = lec.melange = lec.signes = 0; eclaircir(0);
     for (int c = 0; (c = choix(NULL, noms, 6, c)) >= 0;) {
         int neuf = 0; if (!c) neuf = un_morceau(); else if (c == 1) { char w[2][8]; for (int k = 0; k < 2; k++) tenue_joueur(k, w[k]); if (changer_tenues(w)) { for (int k = 0; k < 2; k++) rec.duo[k] = cle_de(w[k]); garder_recueils(); } }
-        else if (c == 2 && n_rec) neuf = recueils(0); else if (c == 3 || (c == 2 && demander(page_nue, 1, "There is no playlist yet.", "Make one?", ""))) neuf = creer(); else if (c == 4) supprimer();
+        else if (c == 2 && n_rec) neuf = recueils(0); else if (c == 3 || (c == 2 && demander(page_nue, 1, aucune(), "Make one?", ""))) neuf = creer(); else if (c == 4) supprimer();
         if (neuf) c = 0;
     }
     galerie_ = 0; GX_DrawDone(); free(mannequin.d); free(m); image_rendre(&chambre_img);

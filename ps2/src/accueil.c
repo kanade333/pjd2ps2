@@ -230,7 +230,8 @@ void accueil_debut(int p)
         accueil_musique(p);
     if (!commencee && p == PG_ACCUEIL && (!jeu_essai.manette || jeu_essai.deblocage)) {  // once per game, before the list comes in
         if (sauvegarde_carte() == CARTE_ABSENTE)
-            poser_question(Q_MESSAGE, 3, (const char *const[]){hab_texte(T_ATTENTION), "No memory card:", "your scores will not be saved."}, ACC_RIEN);
+            poser_question(Q_MESSAGE, 3, (const char *const[]){hab_texte(T_ATTENTION), sauvegarde_perdue() ? "The memory card does not answer:" : "No memory card:",
+                                                                    "your scores will not be saved."}, ACC_RIEN);
         else
             poser_question(Q_MESSAGE, 4, (const char *const[]){hab_texte(T_ATTENTION), "This game saves automatically.", "Do not remove the memory card",
                                                                "while \"Saving...\" is displayed."}, ACC_RIEN);

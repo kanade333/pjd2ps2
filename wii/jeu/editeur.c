@@ -1085,9 +1085,13 @@ static int page_fichiers(const char *a, const char *b, const char *info, int vid
         if (m & (A_RETOUR | A_QUITTER)) { son_bruit(B_RETOUR); partir(); return -1; } if (m & A_OK && l.n) { son_bruit(B_OK); partir(); return dernier = rang_[l.c]; } page_fiches(); aide(q, 3); montrer();
     }
 }
+static int remplacer(int f)                                           // what is in this place, if there is something. 1 = the new one may take it
+{
+    if (fiches[f].la) return question("This one will be replaced.", "Is that all right?", NULL); return !creation_prise(f) || question("A creation may be here. It cannot be read now.", "Replace it all the same?", NULL);
+}
 static int sauver(int autre)                                          // 1 = done
 {
-    if (fichier < 0 || fichier >= N_FICHIERS || autre) { int f = page_fichiers("Data", "Save", "Where should it be saved?", 1); if (f < 0 || (fiches[f].la && !question("This one will be replaced.", "Is that all right?", NULL))) return 0; fichier = f; }
+    if (fichier < 0 || fichier >= N_FICHIERS || autre) { int f = page_fichiers("Data", "Save", "Where should it be saved?", 1); if (f < 0 || !remplacer(f)) return 0; fichier = f; }
     int r = creation_ecrire(fichier); if (r) fichier = -1; else a_sauver = 0; message(r ? "It could not be saved." : "Saved.", r ? "The memory of the console may be full." : NULL); return !r;
 }
 static void ancienne(void)                                            // made before the first bar held the stage, the camera and the places: they are written there as they were seen
@@ -1097,13 +1101,14 @@ static void ancienne(void)                                            // made be
 }
 static int charger_creation(int f)                                    // behind a loading picture; 1 = it is ready. -1: it has been read
 {
-    if (f >= 0) { if (creation_lire(f, cr, 0)) { dire("This creation cannot be read."); return 0; } fichier = f; a_sauver = 0; cur = qui = 0; ancienne(); } int m = clip_charger(); if (m) DIRE("creation: %d things missing\n", m); if (musique_prete()) return 1; dire("Its music cannot be read."); return 0;
+    if (f >= 0) { if (creation_lire(f, cr, 0)) { dire("This creation cannot be read."); return 0; } fichier = f; a_sauver = 0; cur = qui = 0; ancienne(); } const int copie = f >= 0 && creation_double; int m = clip_charger(); if (m) DIRE("creation: %d things missing\n", m); if (musique_prete()) { if (copie) dire("Its file could not be read: this is its copy."); return 1; } dire("Its music cannot be read."); return 0;
 }
 static void autre_musique(int a);
+static void copie_dite(void) { if (creation_double) message("Its file could not be read.", "Its copy has been loaded."); }
 static int choisir_creation(const char *a, const char *b, const char *info)   // its file, then its music; -1 = back, 1 = the music is not the same
 {
     for (int f; (f = page_fichiers(a, b, info, 0)) >= 0;) {
-        if (creation_lire(f, cr, 0)) { message("This creation cannot be read.", NULL); continue; } fichier = f; a_sauver = 0; cur = qui = 0; ancienne(); airs_a = b[0] == 'C' ? a : b; airs_v = b[0] == 'C' ? 0 : b[5] == 'P' ? 1 : 2; int m = page_airs(cr->musique); airs_a = "Edit Mode"; airs_v = 0; if (m < 0) { if (b[0] == 'C') return -1; continue; } if (m == cr->musique) return 0; autre_musique(m); a_sauver = 1; return 1;
+        if (creation_lire(f, cr, 0)) { message("This creation cannot be read.", NULL); continue; } copie_dite(); fichier = f; a_sauver = 0; cur = qui = 0; ancienne(); airs_a = b[0] == 'C' ? a : b; airs_v = b[0] == 'C' ? 0 : b[5] == 'P' ? 1 : 2; int m = page_airs(cr->musique); airs_a = "Edit Mode"; airs_v = 0; if (m < 0) { if (b[0] == 'C') return -1; continue; } if (m == cr->musique) return 0; autre_musique(m); a_sauver = 1; return 1;
     }
     return -1;
 }
@@ -1254,12 +1259,12 @@ static const char *vide_a, *vide_b, *vide_i; static void page_vide(void) { bleu_
 static void copier_creation(void)
 {
     vide_a = "Edit Mode"; vide_b = "Duplicate edit data"; vide_i = "Makes a copy of a creation."; fond_ = page_vide; int f = -1, r = demander(page_vide, 1, "You can make a copy of a creation.", "Do you want to copy one?", NULL); DIRE("page copy %d\n", r); if (!r) { vide_a = NULL; return; }
-    while ((f = page_fichiers(vide_a, vide_b, "Which creation should be copied?", 0)) >= 0 && creation_lire(f, cr, 0)) message("This creation cannot be read.", NULL); if (f >= 0) message("The creation has been loaded.", "Choose where the copy goes.");
-    while (f >= 0 && (f = page_fichiers(vide_a, vide_b, "Where should the copy go?", 1)) >= 0) if (!fiches[f].la || question("This one will be replaced.", "Is that all right?", NULL)) { message(creation_ecrire(f) ? "It could not be saved." : "Copied.", NULL); break; } vide_a = NULL; fichier = -1;
+    while ((f = page_fichiers(vide_a, vide_b, "Which creation should be copied?", 0)) >= 0 && creation_lire(f, cr, 0)) message("This creation cannot be read.", NULL); if (f >= 0) { copie_dite(); message("The creation has been loaded.", "Choose where the copy goes."); }
+    while (f >= 0 && (f = page_fichiers(vide_a, vide_b, "Where should the copy go?", 1)) >= 0) if (remplacer(f)) { message(creation_ecrire(f) ? "It could not be saved." : "Copied.", NULL); break; } vide_a = NULL; fichier = -1;
 }
 static void verifier_creation(void)                                  // is everything there for it? its musics, its modules and its things
 {
-    int f = page_fichiers("Check added data", NULL, "Which creation should be checked?", 0), manque = 0; if (f < 0) return; if (creation_lire(f, cr, 0)) { message("This creation cannot be read.", NULL); return; } fichier = -1; manque = creation_perdus; char n[24]; u64 ou; u32 t;
+    int f = page_fichiers("Check added data", NULL, "Which creation should be checked?", 0), manque = 0; if (f < 0) return; if (creation_lire(f, cr, 0)) { message("This creation cannot be read.", NULL); return; } copie_dite(); fichier = -1; manque = creation_perdus; char n[24]; u64 ou; u32 t;
     for (int c = 0; c < 2; c++) if (cr->module[c][0]) { snprintf(n, sizeof n, "s%s.per", cr->module[c]); manque += disque_trouver(n, &ou, &t) != 0; } for (int g = 0; g < N_RES; g++) for (int i = 0; i < cr->n[g]; i++) if (g != G_DECOR || cr->liste[g][i] < FOND_BLANC) manque += !ressource_poids(g, cr->liste[g][i]); manque += disque_trouver(airs[cr->musique].fichier, &ou, &t) != 0;
     DIRE("check: %d missing\n", manque); vide_a = "Check added data"; vide_b = NULL; vide_i = "Checks that nothing is missing for a creation."; demander_clair = 1; if (manque) demander(page_vide, 0, "Some data of this creation", "is not on this disc.", NULL); else demander(page_vide, 0, "All the data that this creation", "needs is there.", NULL); vide_a = NULL; demander_clair = 0;
 }

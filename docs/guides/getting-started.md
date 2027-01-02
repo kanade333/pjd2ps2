@@ -22,7 +22,7 @@ We do not supply any image, and we do not help finding or making one.
 
 There is nothing to install.
 
-1. Download `PrimaPort-3.0.zip` from the [releases page](../../../../releases/latest).
+1. Download `PrimaPort-3.0.1-beta8.zip` from the [releases page](../../../../releases/).
 2. Unzip the whole folder somewhere you can write to, your desktop for example. Do not run the program from inside the zip.
 3. Run `PrimaPort.exe`.
 

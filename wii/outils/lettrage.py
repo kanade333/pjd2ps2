@@ -1,9 +1,14 @@
 # PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 """The square letters of the game, cut out of its own pictures: the titles of the songs (17 dots high), the screen before a song (11 dots) and the authors (9 dots).
 From them, three fonts for our english words: 1 the titles of the pages (12 dots, two tones, as « DIVA » and « PV » of the real titles), 2 the screen before a song, 3 its small line.
-A letter that a size never shows comes from another size."""
-from PIL import Image
+A letter that a size never shows comes from another size. The games of a player may hold other pictures than the original ones: a word is only cut
+if its letters are as large as in the original games (lettres.json, made by habillage.py), else another picture, another size or the other font of the game gives it."""
+import json, os
+from PIL import Image, ImageChops
 import titres
+try: LETTRES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lettres.json"), encoding="ascii"))      # None: when habillage.py makes it
+except FileNotFoundError: LETTRES = None
+RELEVE = {}                                                 # when it is made: word -> how large each of its letters is
 J = {"extend": "donnees/wii/extend/Diva2ExData/", "2nd": "donnees/wii/2nd/Diva2Data/"}
 GRANDS = (9, 19, 21, 22, 39, 43, 44, 45, 50, 58, 61, 63, 65, 68, 75, 78, 86, 91)             # names written only with latin letters
 MELES = {37: "Baby", 38: "(DSLRremix-re:edit)", 82: "(I.M.PLSE-EDIT)", 96: "-AppendMix-"}    # the end of some others
@@ -30,23 +35,49 @@ def lignes(a, seuil=40):
         else: y += 1
     return r
 def planche(n): return Image.open(f"{J['extend' if n >= 66 or n in (37, 39, 40, 41, 53, 65) else '2nd']}pv_start_{n:02d}.png").convert("RGBA").getchannel("A")
-def couper(r, b, m, t):
-    """the letters t of the line b, whose columns are m -> r[letter] = (mask, row under the letters that stand on the line)"""
-    fond = lambda x0, x1: b.crop((x0, 0, x1, b.height)).point(lambda v: 255 * (v > 100)).getbbox(); pied = sorted(fond(x0, x1)[3] for c, (x0, x1) in zip(t, m) if c not in "gjpqy(),;&:.-*'@")
-    for c, (x0, x1) in zip(t, m): r.setdefault(c, (b.crop((x0 - 1, 0, x1 + 1, b.height)), pied[len(pied) // 2]))
+def mesure(m, pied):
+    """[width, height, how far under the foot, how much ink] of a letter; None: there is nothing"""
+    q = m.point(lambda v: 255 * (v > 100)).getbbox(); return q and [q[2] - q[0], q[3] - q[1], q[3] - pied, round(sum(m.getdata()) / 255)]
+def justes(nom, L):
+    """which letters of this word are those of the original games; L: [(mask, row of the foot)]. None when it is another word or another font: one of its letters may look like the right one by chance"""
+    v = [mesure(*q) for q in L]
+    if LETTRES is None: RELEVE[nom] = v; return [True] * len(L)
+    e = LETTRES["mots"].get(nom, []); bons = [bool(a and b and all(abs(x - y) <= 1 for x, y in zip(a[:3], b)) and abs(a[3] - b[3]) <= max(3, .2 * b[3])) for a, b in zip(v, e)]; return bons if len(e) == len(v) and all(bons) else None
+def couper(r, b, m, t, nom):
+    """the letters t of the line b, whose columns are m -> r[letter] = (mask, row under the letters that stand on the line); nom: this word in lettres.json"""
+    fond = lambda x0, x1: b.crop((x0, 0, x1, b.height)).point(lambda v: 255 * (v > 100)).getbbox(); pied = sorted(q[3] for c, (x0, x1) in zip(t, m) if c not in "gjpqy(),;&:.-*'@" and (q := fond(x0, x1)))
+    if not pied: return
+    L = [(b.crop((x0 - 1, 0, x1 + 1, b.height)), pied[len(pied) // 2]) for x0, x1 in m]
+    for c, q, v in zip(t, L, justes(nom, L) or ()):
+        if v: r.setdefault(c, q)
 def alphabets():
     """-> big, middle, small: {letter: (mask, its foot)}"""
     G, M, P = {}, {}, {}
     for n, t, r in [(n, titres.NOMS[n].replace(" ", ""), G) for n in GRANDS] + [(n, t, G) for n, t in MELES.items()] + [(n, t, P) for n, t in PETITS.items()]:
-        a = planche(n).crop((0, 272, 480, 360)); L = lignes(a); y0, y1 = L[0] if r is G else L[-1]; b = a.crop((0, y0 - 1, 480, y1 + 1)); m = morceaux(b)[-len(t):]
-        if len(m) == len(t): couper(r, b, m, t)
+        a = planche(n).crop((0, 272, 480, 360)); L = lignes(a) or [(1, 2)]; y0, y1 = L[0] if r is G else L[-1]; b = a.crop((0, y0 - 1, 480, y1 + 1)); m = morceaux(b)[-len(t):]
+        if len(m) == len(t): couper(r, b, m, t, f"{0 if r is G else 2}:{n}")
     a = planche(94)
-    for t, q, r in ("EASY", (2, 464, 72, 490), M), ("NORMAL", (98, 464, 190, 490), M), ("HARD", (194, 464, 262, 490), M), ("EXTREME", (290, 464, 391, 490), M), ("0123456789", (94, 360, 260, 376), M), ("START", (95, 406, 158, 426), P), ("RETURN", (160, 406, 230, 426), P):
-        b = a.crop(q); couper(r, b, morceaux(b, 90 if t[0] == "0" else 60), t)
+    for t, q, r in ("EASY", (2, 464, 72, 490), M), ("NORMAL", (98, 464, 190, 490), M), ("HARD", (194, 464, 262, 490), M), ("EXTREME", (290, 464, 391, 490), M), ("0123456789", (94, 360, 260, 376), M):
+        b = a.crop(q); m = morceaux(b, 90 if t[0] == "0" else 60)
+        if len(m) == len(t): couper(r, b, m, t, "94:" + t)
     return G, M, P
+def hauteur_E(A, k): return mesure(*A[k]["E"])[1] if LETTRES is None else LETTRES["E"][k]
+def secours(c):
+    """the letter of 16 dots of the game, without its dark edge -> (mask, its foot), height of its capitals"""
+    f = titres.lettres(16); l = lambda c: ImageChops.multiply(f(c).getchannel("A"), f(c).convert("L")); q = Image.new("L", (10, 16)); q.paste(l(c), (1, 0)); e = l("E").point(lambda v: 255 * (v > 90)).getbbox(); return (q, e[3]), e[3] - e[1]
+def prendre(c, k, A):
+    """(mask, foot) of a letter at the size of the alphabet k: its own, or the one of another alphabet, or the one of the menus"""
+    if c in A[k]: return A[k][c]
+    j = next((j for j in range(3) if c in A[j]), None); (m, pied), e = (A[j][c], hauteur_E(A, j)) if j is not None else secours(c); s = hauteur_E(A, k) / e; return cadrer(m, pied, s, s, 40, 28), 28
+def tenir(g, l):
+    """the letter in a cell of this width: in the middle, and narrower if it does not fit"""
+    if g.width == l: return g
+    r = Image.new("RGBA", (l, g.height), (255, 255, 255, 0)); q = g.getchannel("A").getbbox()
+    if q: m = g.crop((q[0], 0, q[2], g.height)); m = m.resize((max(1, l - 2), g.height), Image.LANCZOS) if m.width > l - 2 else m; r.paste(m, ((l - m.width) // 2, 0))
+    return r
 def mot(t, k=0):
     """a line in the big letters of the titles of the songs (k 0), or in the small ones of the authors (2), closer to one another"""
-    G = alphabets()[k]; h = max(m.height for m, _ in (G[c] for c in t if c != " ")) + 12; S, x = Image.new("L", (24 * len(t), h)), 0
+    A = alphabets(); G = {c: prendre(c, k, A) for c in t if c != " "}; h = max(m.height for m, _ in G.values()) + 12; S, x = Image.new("L", (24 * len(t), h)), 0
     for c in t:
         if c == " ": x += 11 - 3 * k; continue
         m, pied = G[c]; q = m.getbbox(); m = m.crop((q[0], 0, q[2], m.height)); a = Image.new("L", S.size); a.paste(m, (x, h - 8 - pied)); S.paste(255, (0, 0), a); x += m.width + (0 if k else 1)
@@ -57,14 +88,16 @@ def cadrer(m, pied, kx, ky, h, base):
     return s.resize((l + 2, h), Image.LANCZOS, box=(max(0, x - (l + 2) / 2 / kx), y - base / ky, min(s.width, x + (l + 2) / 2 / kx), y + (h - base) / ky))
 def police(k):
     """-> (height, {character: cell}); k: 1 titles of the pages, 2 screen before a song, 3 its small line"""
-    G, M, P = alphabets(); h, cap = ((22, 12), (22, 11), (18, 9))[k - 1]; base = (17, 16, 13)[k - 1]; haut = lambda A, c: (lambda b: b[3] - b[1])(A[c][0].point(lambda v: 255 * (v > 100)).getbbox()); r = {}
+    G, M, P = alphabets(); h, cap = ((22, 12), (22, 11), (18, 9))[k - 1]; base = (17, 16, 13)[k - 1]; r = {}; A = G, M, P
     for c in map(chr, range(33, 127)):
-        for A, e in ((M, "E"), (G, "E"), (P, "E")) if k < 3 else ((P, "E"), (M, "E"), (G, "E")):
-            if c in A: ky = cap / haut(A, e); r[c] = cadrer(*A[c], ky * (1, .94, 1)[0 if k != 1 else 1], ky, h, base); break
+        for j in (1, 0, 2) if k < 3 else (2, 1, 0):
+            if c in A[j]: ky = cap / hauteur_E(A, j); r[c] = cadrer(*A[j][c], ky * (1, .94, 1)[0 if k != 1 else 1], ky, h, base); break
+        else:
+            if LETTRES and c in LETTRES["lettres"]: (m, pied), e = secours(c); r[c] = cadrer(m, pied, cap / e, cap / e, h, base)
     if k == 1:                                  # the real letters of the titles, then the two tones: clear above, darker under
         for f, t, q in ("room", "DIVA", (56, 22, 102, 44)), ("prvd", "PV", (56, 22, 82, 44)):
             b = Image.open(J["extend"] + f"menu_title_{f}.png").convert("RGBA").getchannel("A").crop(q)
-            for c, (x0, x1) in zip(t, morceaux(b)): r[c] = b.crop((x0 - 1, 0, x1 + 1, 22))
+            L = [(b.crop((x0 - 1, 0, x1 + 1, 22)), 17) for x0, x1 in morceaux(b)]; r.update({c: q for c, (q, _), v in zip(t, L, justes(t, L) or ()) if v})
     for c, m in r.items():
         i = Image.new("L", m.size, 255)
         if k == 1: i.paste(178, (0, 12, m.width, 22))
@@ -120,7 +153,7 @@ def signes(noms):
         S.paste(c, (x, y)); R[2].append((x, y, 20, 20)); x += 21
     x = 0                                                                                               # its other pieces: PIECES
     for b in (482, 50, 22, 20), (486, 8, 12, 10), (95, 408, 58, 16), (160, 408, 68, 16), (150, 426, 14, 14), (200, 426, 14, 14), (165, 442, 33, 14), (392, 466, 39, 18), (433, 466, 47, 18), (485, 28, 15, 15): S.paste(pv.crop((b[0], b[1], b[0] + b[2], b[1] + b[3])), (x, 107)); R[3].append((x, 107, *b[2:])); x += b[2] + 2
-    for t in "Sound", "Clear Rank": c = mot(t, 2); b = Image.new("RGBA", c.size, (255, 255, 255, 0)); b.putalpha(c); S.paste(b, (x, 107)); R[3].append((x, 107, *c.size)); x += c.width + 2
+    for t in "Sound", "Clear Rank": c = mot(t, 2); c = c if LETTRES is None or list(c.size) == LETTRES["tailles"][t] else c.resize(LETTRES["tailles"][t], Image.LANCZOS); b = Image.new("RGBA", c.size, (255, 255, 255, 0)); b.putalpha(c); S.paste(b, (x, 107)); R[3].append((x, 107, *c.size)); x += c.width + 2
     return S, R
 if __name__ == "__main__":
     import sys; W = Image.new("RGB", (1500, 620), (24, 34, 70)); y = 6

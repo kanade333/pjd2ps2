@@ -8,7 +8,7 @@ Four parts, in this order. All of it was done on Windows; the PS2 program and th
     export PS2DEV=/path/to/the/kit      # or a line "PS2DEV := /path/to/the/kit" in ps2/local.mk
     make -C ps2                         # -> ps2/obj/portage.elf
 
-The program displays the date of its compilation; `make -C ps2 VERSION=3.0` gives the published one, byte for byte with the same kit.
+The program displays the date of its compilation; `make -C ps2 VERSION=3.0.1-beta8` (the number in the name of the source zip) gives the published one, byte for byte with the same kit.
 
 On Windows, use MSYS2. The programs of the kit need its 32-bit libraries; without them, `make` only says "Error 127":
 
@@ -228,6 +228,22 @@ And those of the scripts:
 - `bgmNN.mus`: 2,048-byte sectors of ADX, instrumental and vocals interleaved, streamed; decoded on the EE.
 - `audsrv` plays 0.085% too slowly (it rounds 470.4 samples to 470): **the clock of the game is that of the sound being heard**,
   corrected on every frame, never that of the processor. Its ring holds 18,800 bytes: never put more than `FILE_MAX` in it.
+- Start of the sound modules (`son.c`, `son_init`): a reset of the IOP leaves the SPU2 as the launcher had it, and the library of the console, `rom0:LIBSD`, waits
+  without end for a transfer that does not finish. `iop/silence.c`, a small IOP module of ours, first makes the chip quiet, with a limit to every wait. The sound
+  effects of `commun.pak` are then sent and the music queue is watched, as part of the start. A thread does all this: after 20 s without progress it is abandoned, the
+  IOP starts again and the next way is tried (`MANIERES`): the sound alone right after the reset, then the controllers, with the modules of the kit. When no way works,
+  the queue of `audsrv` is imitated (`muet`): the clock is the same, and the game goes on without sound. The rescue screen says where the IOP was (`secours_constat`:
+  module + offset, read in its memory; `DEAF`: it no longer serves its interrupts).
+- Consoles with a boot ROM older than 1.60: on an SCPH-30001 (1.50), the first sound effect sent never ended. An older sound library of Sony, still found inside
+  `OSDSND` of ROM 1.60, keeps one of the two transfer channels of the chip for the music and the other one for the effects; `audsrv` does the reverse, and this
+  gives exactly that freeze (imitated, not proven on the console). For them, the library of the kit comes first, and `iop/envoi.c` sends the sound effects: it takes
+  the place of `sceSdVoiceTrans` and `sceSdVoiceTransStatus` in the table of the library before `audsrv` is linked to it, writes the words with the processor, and
+  needs neither the DMA nor its signal. In the next ways it also takes the place of the functions of the music (`sceSdBlockTrans`, its status, its callback): a
+  timer looks at the channel every millisecond and starts the next block, and if the channel never moves, the processor writes the samples itself. The library of
+  the kit never sends the effects there: its wait for the end, among the interrupts, has no limit, and the IOP could no longer be started again.
+- When the queue of the music no longer goes down for a second and a half, the sound is lost: the game goes on in silence, with the imitated queue.
+- Tests: `rom=0150AC20001228` imitates the version of the ROM, `sonbloque=N` ways that never answer (31 and more: they load `host:panne_envoi.irx`, a module of yours
+  that breaks something), `cartebloque=N` the modules of the memory card, `panne=fige`, `ecran`, `gif` or `plante` the pages of `secours.c`.
 - Sound effects: the 24 voices of the second core, in turn. With 8, fast passages lost some (audsrv refuses a busy voice).
 
 ## Disc

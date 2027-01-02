@@ -99,9 +99,13 @@ int boutique_preparer(void)
 {
     u8 *p = charger("boutique.bin", NULL); if (!p) return -1;
     n_articles = *(u32 *)p; extend_ = p + 4; articles = (Article *)(p + 44); for (int i = 0; i < n_articles; i++) { Article *a = &articles[i]; if (a->genre < N_GENRES && a->cle < PERSOS * 128) ou[a->genre][a->cle] = i + 1; }
+    boutique_ouvrir(); return 0;
+}
+void boutique_ouvrir(void)
+{
     if (s_.boutique.ouverte) {
         if (!points_gagnes()) { gagner(s_.boutique.points); if (!s_.boutique.tout) for (int i = 0; i < n_articles; i++) { const Article *a = &articles[i]; gagner(a->prix * (a->genre == G_OBJETS ? s_.boutique.objets[a->cle] & ~DEJA : boutique_nombre(a->genre, a->cle))); } }   // a save from before this count: what is left and what was bought
-        boutique_cadeau(); return 0;
+        boutique_cadeau(); return;
     }
     int t = 0; s_.boutique.ouverte = 1;
 #ifdef RANGS                                              // for the tests: easy and normal cleared everywhere
@@ -111,5 +115,5 @@ int boutique_preparer(void)
 #ifdef ARGENT                                             // for the tests: points to spend
     t += ARGENT;
 #endif
-    points_ajouter(t); boutique_cadeau(); DIRE("shop: %d points for the old records\n", t); return 0;
+    points_ajouter(t); boutique_cadeau(); DIRE("shop: %d points for the old records\n", t);
 }

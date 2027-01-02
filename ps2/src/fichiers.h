@@ -5,6 +5,7 @@
 #include <tamtypes.h>
 
 void iop_neuf(void);                                  // principal.c
+int iop_suite(void);                                  // after it, before the game has begun: what was already loaded; 0: the files did not come back
 int fichiers_init(const char *programme);             // where the program was started from; 0: files not found
 int fichiers_sd(void);                                // 1: on an SD card, whose adapter takes the second memory card slot
 enum { CHEMIN_MAX = 256 };
@@ -27,6 +28,7 @@ u32 fichier_somme(const void *d, int n);
 
 // After a new start of the I/O processor
 void fichiers_relancer(void);
+int fichiers_revenus(void);                           // waits for them, 25 s at most, before the game has begun
 void fichiers_ailleurs(void);                         // the stick may have come back under another number: tries the next one
 int console(void);                                    // 0: in PCSX2
 

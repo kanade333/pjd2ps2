@@ -129,6 +129,15 @@ void fichiers_relancer(void)
         printf("ERROR: drivers of the %s\n", sd ? "SD card" : "USB stick");
 }
 
+int fichiers_revenus(void)
+{
+    secours_note("waiting for the files");
+    for (int i = 0; i < 250; i++, patienter(100))    // a hard disk takes its time
+        if (presents())
+            return 1;
+    return 0;
+}
+
 void fichiers_ailleurs(void)
 {
     if (lieu == CLE)

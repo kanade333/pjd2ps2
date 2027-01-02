@@ -9,6 +9,7 @@
 #include <gccore.h>
 #include <asndlib.h>
 #include <ogc/conf.h>
+#include "garde.h"
 #include "temps.h"
 #include "disque.h"
 #include "scene.h"
@@ -124,7 +125,7 @@ static void b_power(void) { bouton_console = 2; }
 void boutons_console(void) { SYS_SetResetCallback(b_reset); SYS_SetPowerCallback(b_power); }   // the button of a Wii Remote comes here too
 void quitter_console(int ou)                             // leaves the game, everything saved
 {
-    static int dedans; if (dedans++) return; VIDEO_SetBlack(true); VIDEO_Flush(); sauvegarde_ecrire(); sauvegarde_attendre(); dualshock_fin(); ASND_Pause(1); ASND_End(); VIDEO_WaitVSync(); SYS_ResetSystem(ou, 0, 0); exit(0);   // a console without a menu comes back from there
+    static int dedans; if (dedans++) return; VIDEO_SetBlack(true); VIDEO_Flush(); sauvegarde_ecrire(); sauvegarde_attendre(); garde_proteger(sauvegarde_la); dualshock_fin(); ASND_Pause(1); ASND_End(); VIDEO_WaitVSync(); SYS_ResetSystem(ou, 0, 0); exit(0);   // a console without a menu comes back from there
 }
 void boutons_voir(void) { int b = bouton_console; if (!b) return; bouton_console = 0; SYS_Report("BUTTON %s\n", b == 2 ? "Power" : "Reset"); quitter_console(b == 2 ? SYS_POWEROFF : SYS_RETURNTOMENU); }
 void attente(Image *im) { vu_liste = vu_boite = vu_sous = 1; attend.im = im; attend.monte = BLANC; attend.plein = 8; attend.n = 2; attend.d = gettime(); fondu = fondu_blanc = 0; blanc = 0; opacite(1); for (int n = IM(attend.vient), i = n; i > 0; i--) { attente_image(points_la(), 255 * i / n); VIDEO_WaitVSync(); } attend.vient = 0; attente_image(points_la(), 0); VIDEO_WaitVSync(); attend.la = 1; }

@@ -12,6 +12,7 @@ EXE := $(if $(filter Windows_NT,$(OS)),.exe)
 CC := $(PS2DEV)/ee/bin/mips64r5900el-ps2-elf-gcc$(EXE)
 STRIP := $(PS2DEV)/ee/bin/mips64r5900el-ps2-elf-strip$(EXE)
 DVP := $(PS2DEV)/dvp/bin/dvp-as$(EXE)
+IOP := $(PS2DEV)/iop/bin/mipsel-none-elf
 OBJ := obj
 # "autre" if the last program displays another number, or a number instead of a date: it is then linked again
 AUTRE := $(if $(shell grep -x 'const char version\[\] = "$(or $(subst .,\.,$(VERSION)),20..-..-.. ..:..)";' $(OBJ)/version.c 2>/dev/null),,autre)
@@ -28,8 +29,9 @@ LIBS := -lmpeg -lgraph -ldma -ldebug -laudsrv -lpatches -lpad -lmc -lcdvd -lm -l
 
 SRC := $(wildcard src/*.c)
 VU := $(wildcard vu/*.vsm)
-IRX := audsrv bdm bdmfs_fatfs usbd usbmass_bd mx4sio_bd sio2man padman mcman mcserv
-OBJS := $(SRC:src/%.c=$(OBJ)/%.o) $(VU:vu/%.vsm=$(OBJ)/%.vo) $(IRX:%=$(OBJ)/%_irx.o)
+IRX := audsrv libsd bdm bdmfs_fatfs usbd usbmass_bd mx4sio_bd sio2man padman mcman mcserv
+NOS_IRX := $(patsubst iop/%.c,%,$(wildcard iop/*.c))    # ours, for the I/O processor too
+OBJS := $(SRC:src/%.c=$(OBJ)/%.o) $(VU:vu/%.vsm=$(OBJ)/%.vo) $(IRX:%=$(OBJ)/%_irx.o) $(NOS_IRX:%=$(OBJ)/%_irx.o)
 
 all: $(OBJ)/portage.elf
 
@@ -47,6 +49,17 @@ $(OBJ)/%.o: src/%.c $(wildcard src/*.h) Makefile | $(OBJ)
 
 $(OBJ)/%.vo: vu/%.vsm | $(OBJ)
 	$(DVP) $< -o $@
+
+$(OBJ)/%.irx: iop/%.c Makefile | $(OBJ)
+	$(IOP)-gcc$(EXE) -D_IOP -fno-builtin -G0 -Os -std=gnu11 -Wall -msoft-float -mno-explicit-relocs -fno-toplevel-reorder \
+	    -I$(PS2SDK)/iop/include -I$(PS2SDK)/common/include -c $< -o $(OBJ)/$*.io
+	$(IOP)-gcc$(EXE) -T$(PS2SDK)/iop/startup/linkfile -nostdlib -dc -r $(OBJ)/$*.io -o $(OBJ)/$*.tmp
+	$(IOP)-strip$(EXE) --strip-unneeded -R .pdr -R .comment -R .mdebug.abi32 -R .gnu.attributes $(OBJ)/$*.tmp
+	$(PS2SDK)/bin/srxfixup$(EXE) --rb --irx1 --allow-zero-text -o $@ $(OBJ)/$*.tmp
+
+$(NOS_IRX:%=$(OBJ)/%_irx.o): $(OBJ)/%_irx.o: $(OBJ)/%.irx
+	$(PS2SDK)/bin/bin2c$(EXE) $< $(OBJ)/$*_irx.c $*_irx
+	$(CC) $(CFLAGS) -c $(OBJ)/$*_irx.c -o $@
 
 $(OBJ)/%_irx.o: $(PS2SDK)/iop/irx/%.irx | $(OBJ)
 	$(PS2SDK)/bin/bin2c$(EXE) $< $(OBJ)/$*_irx.c $*_irx

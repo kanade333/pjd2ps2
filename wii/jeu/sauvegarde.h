@@ -23,13 +23,17 @@ typedef struct {
         struct { u8 pleine, meubles[7], objets[9], hote[2], reserve; } salles[PERSOS]; u8 libre[32];
     } suite;
     struct { u32 somme, vues[8], choisies[3], eues[3]; u8 reserve[36]; } biblio;                                // the Visual Library, later still: pictures already opened, loading screens the player has chosen, the ones already met; reserve: things of the shop already looked at, see boutique.c
-    struct { u32 somme, touches[N_CHOIX]; u8 secondes[4], allumee, reserve[31]; } ds3;                          // the DualShock 3, with its own sum too: the buttons of its notes, 0 = never chosen; allumee: 1 = it is looked for
+    struct { u32 somme, touches[N_CHOIX]; u8 secondes[4], allumee, reserve[31]; } ds3;                          // the DualShock 3, with its own sum too: the buttons of its notes, 0 = never chosen; allumee: 1 = it is looked for; reserve: the number of this game, and what the player thinks of the saves that were put aside, see sauvegarde.c
 } Sauvegarde;
 extern Sauvegarde s_;
 extern int sauvegarde_la;                                                                // 1 = a game has been read, or written since
-extern int sauvegarde_abimee;                                                             // 1 = the file was damaged: it has been put aside, and the title says so once
+extern int sauvegarde_abimee;                                                             // the title says it once. 1: it was damaged, and there is nothing else; 2: its copy was read instead; 3: a part of it begins again; 4: there was only the one put aside; 5: nothing answered; 6: as 1, but an older one was whole; 7: the same, but it did not answer
+extern int sauvegarde_muette;                                                             // 1 = nothing answered at the start: there may be a save
+extern u32 sauvegarde_autre, sauvegarde_autre_temps;                                      // 0, or how many songs were played with the save that was put aside, and how many seconds: it is whole after all, and the player has to choose
 extern int sauvegarde_erreur;                                                             // 0 = fine, else the answer of the console
 void sauvegarde_lire(void);
+int  sauvegarde_reprendre(void);                                                          // that other one is used from now on, and this one is put aside. 1 = done
+void sauvegarde_refuser(void);                                                            // it stays where it is; after the second time it is not spoken of any more
 void sauvegarde_neuve(void);                                                              // NEW GAME: only the settings stay (controllers, picture, timing, volumes, video)
 u32  sauvegarde_secondes(void);                                                           // time played, this one included
 void sauvegarde_ecrire(void);                                                             // only if something has changed; goes on by itself, behind the page

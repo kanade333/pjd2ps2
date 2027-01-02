@@ -49,7 +49,9 @@ static Fichier tampon __attribute__((aligned(64)));
 static Fichier bon;                  // the best one that was read
 static int port, ordre, s_demande, fil;
 static volatile int demandes, occupee, etat;  // occupee: the requests in progress
-static int modules_la;
+static volatile int modules_la;       // the modules of the card are there; the thread loads them, since they too may never answer
+static int lancee, perdue;           // started; the game does without a card from now on
+int sauvegarde_sans, sauvegarde_essai_bloque;
 static int nouvelle;                 // a card was inserted or changed since the last read
 static int table;                    // the card has scores of added levels: from then on they are written even when there are none left, if there is room
 static volatile int reglages_lus;    // the options have just changed: to be applied
@@ -104,7 +106,12 @@ static int examiner(int p)
     nouvelle |= r != sceMcResSucceed;
     if (type != MC_TYPE_PS2 || r < sceMcResNoFormat)
         return CARTE_ABSENTE;
+    static u8 vierge[2];         // the module of the kit says once that a card is blank, then answers that all is well
     if (r == sceMcResNoFormat)
+        vierge[p] = 1;
+    else if (r != sceMcResSucceed || format)
+        vierge[p] = 0;
+    if (vierge[p])
         return CARTE_VIERGE;
     return libre >= PLACE ? CARTE_PRETE : CARTE_PLEINE;
 }
@@ -429,11 +436,33 @@ static void tout_ecrire(void)
     }
 }
 
+static int modules(void)
+{
+    if (sauvegarde_essai_bloque > 0 && sauvegarde_essai_bloque--)
+        SifLoadModule("host:panne_module.irx", 0, NULL);
+    if ((manette_partagee() ? PILOTE(mcman) && PILOTE(mcserv) : SifLoadModule("rom0:MCMAN", 0, NULL) >= 0 && SifLoadModule("rom0:MCSERV", 0, NULL) >= 0) && mcInit(MC_TYPE_MC) >= 0)
+        return 1;
+    printf("ERROR: memory card modules\n");
+    return 0;
+}
+
 static void fil_carte(void *a)
 {
     (void)a;
     for (;;) {
         WaitSema(s_demande);
+        if (!modules_la) {
+            commande = (disque_heure - 20 * 60) | 1;      // ten seconds are enough for them, thirty for a card
+            const int bon = modules();
+            commande = 0;
+            if (!bon) {
+                perdue = 1;
+                occupee = 0;
+                for (;;)
+                    SleepThread();   // until abandonner; it may still be woken up
+            }
+            modules_la = 1;
+        }
         DI();
         int d = demandes;
         demandes = 0;
@@ -481,32 +510,44 @@ static void patienter(void)
     if (occupee)
         aff_attendre();  // graph_wait_vsync also clears the end of the current frame: it must have been seen already
     while (occupee) {
+        secours_vivant();    // a card that never answers is the business of panne_guetter
         graph_wait_vsync();
         sauvegarde_image();
         panne_guetter();
     }
 }
 
-static int modules(void)
+static void abandonner(void)           // the game goes on without a card
 {
-    if ((manette_partagee() ? PILOTE(mcman) && PILOTE(mcserv) : SifLoadModule("rom0:MCMAN", 0, NULL) >= 0 && SifLoadModule("rom0:MCSERV", 0, NULL) >= 0) && mcInit(MC_TYPE_MC) >= 0)
-        return 1;
-    printf("ERROR: memory card modules\n");
-    return 0;
+    printf("ERROR: the memory card no longer answers\n");
+    if (fil) {
+        TerminateThread(fil);
+        DeleteThread(fil);
+        fil = 0;
+    }
+    commande = longue = 0;
+    occupee = demandes = modules_la = 0;
+    perdue = 1;
+    for (int i = 0; i < NUMEROS; i++)
+        niveaux[i] &= GARDE;               // of the player's levels, only the one in memory can still be read
+    if (lue)
+        etat = CARTE_ERREUR;
 }
 
 int sauvegarde_init(void)
 {
-    secours_note("memory card modules");
-    if (!modules())
+    secours_note("memory card modules%s", sauvegarde_sans ? ": none (R2)" : "");
+    if (sauvegarde_sans)
         return etat;
-    modules_la = 1;
     ee_sema_t s = {0};
     s.max_count = 100;
     s_demande = CreateSema(&s);
+    lancee = 1;
     fil = fil_lancer(fil_carte, 50);
     demander(LIRE);
     patienter();
+    if (!modules_la)
+        abandonner();
     lue = 1;
     secours_note("memory card: state %d", etat);
     return etat;
@@ -566,6 +607,7 @@ void sauvegarde_niveau_effacer(int chanson)
         niveaux[chanson] = 0;
 }
 int sauvegarde_carte(void) { return etat; }
+int sauvegarde_perdue(void) { return perdue; }
 int sauvegarde_presente(void) { return ordre > 0; }
 
 void sauvegarde_image(void)
@@ -581,7 +623,9 @@ void sauvegarde_image(void)
 // ---- the I/O processor starts again ----
 void sauvegarde_arreter(int muette)
 {
-    if (!occupee || !fil)       // it waits for a request
+    if (lancee && !perdue && (!modules_la || muette))
+        manette_prudente();     // they never came, or the card no longer answers them: next time, those of the kit
+    if (!fil || (!occupee && !commande))       // it waits for a request
         return;
     TerminateThread(fil);
     DeleteThread(fil);
@@ -592,17 +636,20 @@ void sauvegarde_arreter(int muette)
 
 void sauvegarde_relancer(void)
 {
-    if (!modules_la)
+    if (!lancee || perdue)
         return;
-    if (rates > 1 || !modules()) {   // the game goes on without it
-        printf("ERROR: the memory card no longer answers\n");
-        occupee = demandes = modules_la = 0;
-        etat = CARTE_ERREUR;
+    if (rates > 1) {
+        abandonner();
         return;
     }
+    modules_la = 0;
     if (!fil) {
         demandes = occupee;
         fil = fil_lancer(fil_carte, 50);
-        SignalSema(s_demande);
     }
+    SignalSema(s_demande);           // the modules, then what was in progress
+    for (const u32 debut = disque_heure; !modules_la && !perdue && disque_heure - debut < 10 * 60;)
+        ;                            // the thread has a higher priority than us
+    if (!modules_la)
+        abandonner();
 }

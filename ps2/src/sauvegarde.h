@@ -5,6 +5,7 @@
 
 enum { CARTE_ABSENTE, CARTE_VIERGE, CARTE_PRETE, CARTE_PLEINE, CARTE_ERREUR, CARTE_SANS_DLC };  // the last one: all is saved but the scores of the added levels
 
+extern int sauvegarde_sans, sauvegarde_essai_bloque;  // test versions: R2 held at the start, no card at all; tests: so many times, its modules never answer
 int sauvegarde_init(void);          // prepares the card and reads the save (waits for the end); returns the state of the card
 void sauvegarde_ecrire(void);       // requests a write, without waiting
 void sauvegarde_regarder(void);     // a card may have been inserted or changed: read it, without waiting
@@ -17,6 +18,7 @@ int sauvegarde_silence(void);       // since when the card has been asked for so
 void sauvegarde_arreter(int muette);   // muette: because the card did not answer; the second time in a row, the game does without it
 void sauvegarde_relancer(void);
 int sauvegarde_carte(void);         // state at the last access
+int sauvegarde_perdue(void);        // 1: the card never answered, or no longer does: the game goes on without it
 int sauvegarde_presente(void);      // 1: a save has been read or written
 
 // The player's levels: one per song. Without a card, the last one written stays in memory until power-off.

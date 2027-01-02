@@ -49,9 +49,9 @@ wit is not in this tool. The Runtime page can download it, from its author's sit
 
 2. IN THE PS2 PROGRAM (portage.elf in the tool, copied onto the disc it makes)
 
-PS2SDK 2.0.0: console libraries, and the bdm, bdmfs_fatfs, usbd, usbmass_bd, mx4sio_bd, sio2man, padman, mcman and mcserv modules.
+PS2SDK 2.0.0: console libraries, and the bdm, bdmfs_fatfs, usbd, usbmass_bd, mx4sio_bd, sio2man, padman, mcman, mcserv and libsd modules.
     © ps2dev and its authors, among them Gustavo Scotti, Marcus R. Brown, Nicholas Van Veen, Naomi
-    Peori, Eugene Plotnikov and Marek Olejnik. Academic Free License 2.0 (AFL-2.0.txt).
+    Peori, Eugene Plotnikov, Marek Olejnik, TyRaNiD and Lukasz Bruun. Academic Free License 2.0 (AFL-2.0.txt).
     It asks for the assent of those who receive these parts: by taking the tool, you accept it.
     Our matrix code, our microprograms and our upload of video images started from theirs (© 2005 Naomi
     Peori, © 2020 h4570 Sandro Sobczyński, © 2006-2007 Eugene Plotnikov).

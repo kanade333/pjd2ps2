@@ -23,12 +23,16 @@ def lettres(taille=12):
         if k not in P: P[k] = Image.open(f"{E}{'font12dot_' if taille == 12 else 'font'}{k + 1:02d}.png").convert("RGBA")
         x, y = x * taille // 2, y % 32 * taille; return P[k].crop((x, y, x + l, y + taille))
     return f
+def dessin(f, c, taille=12):
+    """the picture of a character, or an empty one as wide if the font of this copy does not have it: the places in the program do not change"""
+    try: return f(c)
+    except (KeyError, FileNotFoundError): return Image.new("RGBA", (largeur(c, taille), taille), (255, 255, 255, 0))
 def largeur(t, taille=12): return len(t.encode("cp932")) * taille // 2
 def ligne(t, f=None):
     """a text with its shadow, as the game writes it: one dot lower and to the right, half as strong"""
     f = f or lettres(); im = Image.new("RGBA", (largeur(t) + 1, 13), (255, 255, 255, 0)); x = 0; blanc = Image.new("L", im.size, 0)
     for c in t:
-        if c not in " \u3000": blanc.paste(f(c).getchannel("A"), (x, 0))
+        if c not in " \u3000": blanc.paste(dessin(f, c).getchannel("A"), (x, 0))
         x += largeur(c)
     a = blanc.load(); p = im.load()
     for y in range(13):
@@ -51,7 +55,7 @@ def feuille16():
     f = lettres(16); r, S, x, y, I = [], Image.new("RGBA", (L, 1024), (255, 255, 255, 0)), 1, 1, {}
     for n, t in NOMS.items():
         I[n] = Image.new("RGBA", (largeur(t, 16), 16), (255, 255, 255, 0)); p = 0
-        for c in t: I[n].paste(f(c), (p, 0)); p += largeur(c, 16)
+        for c in t: I[n].paste(dessin(f, c, 16), (p, 0)); p += largeur(c, 16)
     reste = sorted(I, key=lambda n: (-I[n].width, n))
     while reste:
         n = next((n for n in reste if x + I[n].width + 1 <= L), None)

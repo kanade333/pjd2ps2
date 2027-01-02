@@ -112,6 +112,21 @@ static void circuits_reset(void)
     __asm__ volatile("sync.l");
 }
 
+// The drawing is stuck in the middle: the text of secours.c would wait for ever behind it. Its channel, the vector unit and the circuits start again
+void aff_liberer(void)
+{
+    if (!(*(vu32 *)0x10009000 & 0x100) && !(*(vu32 *)0x10003020 & 0xC00))     // channel 1; what the GIF is busy with
+        return;
+    const u32 v = *(vu32 *)0x1000F520;           // the channels can only be stopped while they are all held
+    u32 f;
+    *(vu32 *)0x1000F590 = v | 0x10000;
+    *(vu32 *)0x10009000 = 0;
+    *(vu32 *)0x10009020 = 0;
+    *(vu32 *)0x1000F590 = v & ~0x10000;
+    __asm__ volatile("cfc2 %0, $28\nori %0, %0, 0x200\nctc2 %0, $28\nsync.p" : "=&r"(f));
+    circuits_reset();
+}
+
 static void microcode(Chaine *c, const u32 *debut, const u32 *fin, u32 adresse)
 {
     u32 n = (fin - debut) / 2;

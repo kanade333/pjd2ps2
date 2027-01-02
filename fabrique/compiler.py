@@ -6,7 +6,7 @@ licenses/THIRD-PARTY.txt, with Pillow 13.0.0 (pip install pillow==13.0.0).
 
 To do first:
   wii/obj/jeu/sys/           the Wii program, with "bash wii/compiler.sh"
-  ps2/obj/portage.elf        the PS2 program, with "make -C ps2" (see docs/ps2.md); "make -C ps2 VERSION=3.0" for the published one
+  ps2/obj/portage.elf        the PS2 program, with "make -C ps2" (see docs/ps2.md); "make -C ps2 VERSION=3.0.1-beta8" for the published one
   fabrique/obj/ffmpeg.exe    with fabrique/ffmpeg/compiler.sh
 
 The exe contains an archive, extracted to a temporary folder at each launch: this computer's Python interpreter (python.exe, its
@@ -125,7 +125,7 @@ def archive():
         for n in CHANSONS:
             for f in (n + ".txt", n + ".png", n + "_titre.png", n + ".mp3"):
                 ajouter(z, "chansons/" + f, lire(PROJET, "perso", f))
-        for f in [*sorted(nos_wii), *(os.path.join(WII, "outils", x) for x in ("convertir_wii.py", "vignettes.json", "manettes.png", "auteurs.txt"))]:
+        for f in [*sorted(nos_wii), *(os.path.join(WII, "outils", x) for x in ("convertir_wii.py", "vignettes.json", "lettres.json", "manettes.png", "auteurs.txt"))]:
             ajouter(z, "wii/outils/" + os.path.basename(f), lire(f))
         for f in ("main.dol", "apploader.img", "bi2.bin"):
             ajouter(z, "wii/sys/" + f, lire(WII, "obj", "jeu", "sys", f))

@@ -45,7 +45,11 @@ def planche(P):
     met(1, 163, 166, 156, 32, 0, 128); met(7, 163, 166, 156, 32, 0, 160)     # the four notes, then the four notes with an arrow
     met(12, 155, 139, 176, 88, 160, 128)                         # the four notes to hold
     met(17, 104, 88, 252, 28, 0, 224)                            # the name of the song
-    for i, (n, x) in enumerate(((3, 118), (4, 117), (5, 118), (6, 117))): met(n, x, 54, 20, 20, 384 + i * 20, 0)     # the four signs, as they are written in the text
+    import habillage
+    for i, (n, x, t, b, e) in enumerate(((3, 118, "TRIANGLE", (1, 3, 18, 20), 84), (4, 117, "CERCLE", (1, 2, 20, 20), 98), (5, 118, "CROIX_F", (2, 3, 17, 19), 87), (6, 117, "CARRE", (1, 3, 20, 20), 137))):     # the four signs, as they are written in the text; drawn by us if this copy has something else there
+        c = P[n].crop((x, 54, x + 20, 74)).convert("RGBA").getchannel("A"); q = c.getbbox()
+        if q and all(abs(u - v) <= 1 for u, v in zip(q, b)) and abs(sum(c.getdata()) // 255 - e) <= .2 * e: met(n, x, 54, 20, 20, 384 + i * 20, 0)
+        else: a.paste(habillage.touche(t).resize((20, 20), Image.LANCZOS), (384 + i * 20, 0))
     # the four buttons again, without the signs of the PSP: the letters of the controller go there
     nu = P[2].crop((248, 150, 312, 214)); C = [(280, 163), (300, 183), (280, 203), (260, 183)]
     for x, y in C:

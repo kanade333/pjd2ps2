@@ -22,6 +22,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <graph.h>
+#include <gif_tags.h>
 #include <kernel.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -471,6 +472,14 @@ static void panne(const char *laquelle)
     else if (!strcmp(laquelle, "ecran")) {
         Chaine *c = aff_debut(0, 0, 0);
         ch_tag(c, DMA_CNT, 0, 0, 0x7F000000, 0x7F000000);  // unknown code: the VIF stops
+        aff_fin();
+        aff_fin();
+    } else if (!strcmp(laquelle, "gif")) {
+        Chaine *c = aff_debut(0, 0, 0);
+        ch_tag(c, DMA_CNT, 1, 0, VIF_NOP, 0x50000001);      // a picture that never comes is announced: the GIF waits for it, and the text of secours.c would wait behind
+        ((u64 *)c->p)[0] = GIF_SET_TAG(1000, 1, 0, 0, 2, 0);
+        ((u64 *)c->p)[1] = 0;
+        c->p++;
         aff_fin();
         aff_fin();
     }

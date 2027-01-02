@@ -97,7 +97,7 @@ static s32 vu;                             // music time at the last frame of th
 int jeu_charger(void)
 {
     return tables_charger() && fenetre_charger() && notes_charger() && interface_charger() && pv_init() && menu_charger() && resultats_charger() &&
-           planche_charger(&lettres, "attente.pln") && planche_charger(&invitation, "invite.pln") && editeur_charger() && bruits_charger();
+           planche_charger(&lettres, "attente.pln") && planche_charger(&invitation, "invite.pln") && editeur_charger();
 }
 
 int jeu_etat(void) { return etat; }

@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle(PrimaPort.T.Nom)]
 [assembly: AssemblyProduct(PrimaPort.T.Nom)]
 [assembly: AssemblyDescription("Turns your own PSP games into discs for your consoles")]
-[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.0.1.8")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]      // from this version on, a path can be longer than 260 characters
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 

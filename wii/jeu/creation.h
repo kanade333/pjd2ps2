@@ -3,6 +3,7 @@
 #pragma once
 #include "jeu.h"
 #include "sauvegarde.h"
+#include "garde.h"
 enum { TIC = 12, MAX_E = 3200, MESURES = 600, CAPACITE = 6000, PLACEMENT = 30000, N_FICHIERS = 40, DU_DISQUE = 8 + 64 };   // TIC: per beat; the limits are those of the PSP. DU_DISQUE: creations that came with the disc, ours then the levels of the first game (dlc.h)
 // Tracks. Those of a character are twice there: PISTE(c, E_...)
 enum { E_TEMPO, E_CHANCE, E_NOTE, E_CAMERA, E_DECOR, E_EFFET, E_PAROLES, E_PLACE, E_DANSE, E_OBJET, E_VISAGE, E_BOUCHE, E_REGARD, E_CLIGNE, E_VISIBLE, E_OMBRE, E_MARQUE = E_PLACE + 18, E_JOUES, N_PISTES = E_JOUES + 2 };   // E_JOUES: came later, the creations of before keep their numbers
@@ -54,8 +55,8 @@ int  note_libre(int tic, int duree, int sauf);                    // the engine 
 void *creation_niveaux(void);                                     // the same block as N.niv
 u32  creation_somme_notes(void);
 // files: 0 to 39 in the console, then those that came on the disc (they can be opened, not written over)
-int  garde_lire(const char *nom, void *d, u32 n); int garde_ecrire(const char *nom, const void *d, u32 n); int garde_effacer(const char *nom);   // any file of the console, 12 letters at most; d: at the start of a line of 32 bytes. -> how many bytes were read, 0 = written; < 0: a problem
-extern int creation_perdus;                                       // what the last creation that was read uses, and that this disc does not have
+extern int creation_perdus, creation_double;                      // what the last creation that was read uses, and that this disc does not have; 1 = its file could not be read, this is its copy
+int  creation_prise(int n);                                       // 1 = something is there, or it does not answer
 int  creation_lire(int n, Creation *c, int entete); int creation_ecrire(int n); int creation_effacer(int n);
 // the show
 int  ressource_cout(int genre, int id); int ressource_poids(int genre, int id); int module_cout(const char *code); int creation_chargement(void); int creation_poids(void); int clip_charger(void); void clip_liberer(void); int clip_pret(void); void res_nom(char *f, int genre, int id);   // clip_pret: the characters in memory are those of the creation

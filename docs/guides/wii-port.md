@@ -119,7 +119,11 @@ The Power and Reset buttons of the console also save before they stop the game.
 
 - The game saves by itself, in the memory of the console: after a song, after a purchase, and when you leave a page. Do not turn the console off at that moment.
 - The level editor does not save by itself.
-- If the save file is damaged, the game puts it aside, makes a new one, and says so on the title screen.
+- The game keeps your save twice, and a third time as it was when you started the game. If one of them is damaged or cannot be read, it uses another one by itself, and says so on the title screen. Your creations, your playlists and the records of the Custom DLCs are kept twice too.
+- If the title screen says that the save cannot be read now, turn the console off and on again before you start a new game: the SD card or the USB drive may only have been slow.
+- In the Wii Menu, the save is under Data Management, Save Data, Wii, with its name and a picture. **With a game made by version 3.0 or by a beta before 3.0.1 beta 8, do not open that page**: the Wii Menu deletes the save, whole. Make the game again and start it once, then the save is protected.
+- If you made many creations in the level editor (18 or more), do not erase or move the save from that page: the Wii Menu may crash.
+- Version 3.0 could put a good save aside by mistake. If there is one, **LOAD GAME** asks whether you want to use it again.
 - If you make the game again, for example with other Custom DLCs, you keep your save.
 
 ## 10. What is missing

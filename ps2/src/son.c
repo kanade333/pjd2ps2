@@ -3,6 +3,7 @@
 #include "affichage.h"
 #include "disque.h"
 #include "fichiers.h"
+#include "manette.h"
 #include "panne.h"
 #include "secours.h"
 #include <audsrv.h>
@@ -12,6 +13,7 @@
 #include <loadfile.h>
 #include <malloc.h>
 #include <sbv_patches.h>
+#include <sifrpc.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -25,9 +27,6 @@
 #define FIN_PROCHE 9000      // bytes left in audsrv when silence has to come: three frames. Once empty, it would play its last tenth of a second forever
 #define REPRISE 32           // sectors read before the music starts again
 #define HZ 294912000.0f
-
-extern unsigned char audsrv_irx[];
-extern unsigned int size_audsrv_irx;
 
 typedef struct {
     char magie[4];  // MUS1
@@ -81,6 +80,35 @@ static int image_debut(int cause)
     iSignalSema(s_image);
     ExitHandler();
     return 0;
+}
+
+// ---- without sound ----
+// When no sound module starts, the game goes on in silence. Its clock is the sound being heard: the queue of audsrv is imitated, what is given to it goes
+// away at the same pace.
+static int muet;
+static float muet_file;               // bytes
+static u32 muet_cycles;
+
+static int file_restante(void)
+{
+    if (!muet)
+        return audsrv_queued();
+    const u32 t = cycles();
+    muet_file -= (t - muet_cycles) * (44100 * 4 / HZ);
+    muet_cycles = t;
+    if (muet_file < 0)
+        muet_file = 0;
+    return (int)muet_file & ~3;
+}
+
+static void file_donner(const s16 *d, int n)
+{
+    if (!muet) {
+        audsrv_play_audio((const char *)d, n);
+        return;
+    }
+    file_restante();
+    muet_file += n;
 }
 
 static int semaphore(int depart, int maxi)
@@ -208,7 +236,18 @@ static void fil_melange(void *a)
             gel = 2;
             continue;
         }
-        int file = audsrv_queued();
+        int file = file_restante();
+        static int avant, pareil;    // the queue is always fed, even in silence: when it no longer goes down, the sound is lost
+        pareil = !muet && file == avant && file > FIN_PROCHE ? pareil + 1 : 0;
+        avant = file;
+        if (pareil > 90) {
+            printf("ERROR: the music queue no longer moves\n");
+            secours_note("the music queue no longer moves");
+            audsrv_set_volume(0);    // the chip would repeat its last hundredth of a second for ever
+            muet_file = file;
+            muet_cycles = cycles();
+            muet = 1;                // the clock goes on, in silence
+        }
         WaitSema(s_verrou);
         if (sec && !en_pause) {
             sec++;
@@ -220,7 +259,7 @@ static void fil_melange(void *a)
         if (!en_marche || en_pause || sec) {  // silence, so that the queue never runs empty
             memset(pcm, 0, sizeof pcm);
             for (; file + (int)sizeof pcm <= FILE_MAX; file += sizeof pcm)
-                audsrv_play_audio((char *)pcm, sizeof pcm);
+                file_donner(pcm, sizeof pcm);
             SignalSema(s_verrou);
             continue;
         }
@@ -282,7 +321,7 @@ static void fil_melange(void *a)
                 tard = 1;  // the disc is late
                 break;
             }
-            audsrv_play_audio((char *)(pcm + debut * 2), n * 4);
+            file_donner(pcm + debut * 2, n * 4);
             soumis += n;
             file += n * 4;
         }
@@ -291,7 +330,7 @@ static void fil_melange(void *a)
             sec = 1;
             son_mesures.ruptures++;
             memset(pcm, 0, sizeof pcm);
-            audsrv_play_audio((char *)pcm, sizeof pcm);
+            file_donner(pcm, sizeof pcm);
         }
         son_mesures.remplie = 1;
         SignalSema(s_verrou);
@@ -301,32 +340,305 @@ static void fil_melange(void *a)
 static int s_change;                 // of the thread that changes the music in the menus
 static void fil_changement(void *a);
 
-static int modules(void)
+// ---- the start of the sound modules ----
+// They may never answer: on a console, the sound chip keeps what the launcher left in it, and the library of the console waits without end for
+// a transfer that does not finish; audsrv_init also waits without end for its module, even when it is not there. So the chip is made quiet first,
+// and all this is done by a thread that can be left behind: the I/O processor then starts again, and the next way is tried.
+// CALMER: iop/silence.c first; LIB_KIT: the library of the kit instead of the one of the console; NOS_ENVOIS: iop/envoi.c sends the sound effects;
+// NOTRE_MUSIQUE: and the music too (only with NOS_ENVOIS).
+// Second line: boot ROM older than 1.60. On one of these consoles (SCPH-30001, version 1.50), the first sound effect sent never ended: an older library of
+// Sony keeps one of its two channels for the music and the other one for the effects, and audsrv does the reverse. There, no way leaves the effects to
+// the library: in the one of the kit, the wait for the end, among the interrupts, has no limit, and the I/O processor could then never start again.
+enum { CALMER = 1, LIB_KIT = 2, NOS_ENVOIS = 4, NOTRE_MUSIQUE = 8 };
+#define N_MANIERES 4
+static const u8 MANIERES[2][N_MANIERES] = {{CALMER, CALMER | LIB_KIT | NOS_ENVOIS, 0, CALMER | LIB_KIT | NOS_ENVOIS | NOTRE_MUSIQUE},
+    {CALMER | LIB_KIT | NOS_ENVOIS, CALMER | LIB_KIT | NOS_ENVOIS | NOTRE_MUSIQUE, CALMER | NOS_ENVOIS | NOTRE_MUSIQUE, CALMER | LIB_KIT | NOS_ENVOIS}};
+static int ancienne(void) { return *secours_console && strcmp(secours_console, "0160") < 0; }
+#define PATIENCE_SON 20              // seconds for each step, and for each sound effect; well under one is enough for everything when all is well
+int son_essai_bloque;                // tests: so many ways never answer; +10, +20: the I/O processor is stuck for good, with its interrupts on, off
+                                     // +30: they start, but no sound effect ever arrives; 50: nothing at the start, all of them after a new start
+static int maniere;                  // the one that worked
+static volatile int reponse;         // -1: not yet
+static const char *volatile etape;   // what the start is doing
+static volatile int pas_faits;       // how far it is: it changes with each step and with each sound effect
+static int s_battement;
+static char trouve[2][88];           // the state of the sound chip at the very start: said again if all is lost
+
+#define MODULE(nom, r) ({extern unsigned char nom##_irx[]; extern unsigned int size_##nom##_irx; SifExecModuleBuffer(nom##_irx, size_##nom##_irx, 0, NULL, r);})
+#define ABSENT(id, r) ((id) < 0 || ((r) & 3) == 1)   // not loaded, or it did not stay
+
+static void lire_iop(void *la, void *ici, int n)       // 64 bytes at most from the memory of the I/O processor
 {
-    int r;
+    static u8 ligne[64] __attribute__((aligned(64)));  // a whole line of the cache, always read outside of it: nothing old can be seen there
+    SifRpcReceiveData_t d;
+    SifWriteBackDCache(ligne, sizeof ligne);
+    SifRpcGetOtherData(&d, la, ligne, n, 0);
+    memcpy(ici, UNCACHED_SEG(ligne), n);
+}
+
+static void calmer(void)             // iop/silence.c
+{
+    static struct { u32 essais, bon, canaux[2], signaux[2]; u16 reglage[2], etat[2], automatique[2], reglage_apres[2], etat_apres[2], reste[2]; u32 autour[4]; } r __attribute__((aligned(64)));
+    extern unsigned char silence_irx[];
+    extern unsigned int size_silence_irx;
+    char adresse[12];
+    int rendu = 0;
+    void *la = SifAllocIopHeap(sizeof r);
+    sprintf(adresse, "%x", (unsigned)la);
+    const int id = SifExecModuleBuffer(silence_irx, size_silence_irx, strlen(adresse) + 1, adresse, &rendu);
+    memset(&r, 0, sizeof r);
+    if (la) {
+        lire_iop(la, &r, sizeof r);
+        SifFreeIopHeap(la);
+    }
+    char dit[2][88];
+    snprintf(dit[0], sizeof dit[0], "sound chip as found: %04x %04x, %04x %04x, %x %x (module %d, %x)", r.reglage[0], r.reglage[1], r.etat[0], r.etat[1],
+             r.automatique[0], r.automatique[1], id, rendu);
+    snprintf(dit[1], sizeof dit[1], "its transfers: %08x %08x, %08x %08x", (unsigned)r.canaux[0], (unsigned)r.canaux[1], (unsigned)r.signaux[0], (unsigned)r.signaux[1]);
+    for (int i = 0; i < 2; i++) {
+        secours_note("%s", dit[i]);
+        if (!*trouve[i])
+            memcpy(trouve[i], dit[i], sizeof trouve[i]);
+    }
+    secours_note("sound chip after %u: %s, %04x %04x, %04x %04x", (unsigned)r.essais, r.bon ? "answers" : "NO ANSWER", r.reglage_apres[0], r.reglage_apres[1],
+                 r.etat_apres[0], r.etat_apres[1]);
+    secours_note("around it: interrupts %x of %x, gates %08x %08x", (unsigned)r.autour[0], (unsigned)r.autour[1], (unsigned)r.autour[2], (unsigned)r.autour[3]);
+}
+
+static void *bilan_envois;           // where iop/envoi.c counts, in the memory of the I/O processor
+static int envois(int *r, int musique)
+{
+    extern unsigned char envoi_irx[];
+    extern unsigned int size_envoi_irx;
+    char adresse[12];
+    bilan_envois = SifAllocIopHeap(32);
+    sprintf(adresse, "%x", (unsigned)bilan_envois | (musique != 0));
+    return SifExecModuleBuffer(envoi_irx, size_envoi_irx, strlen(adresse) + 1, adresse, r);
+}
+
+static struct { u32 envois, octets, retards, vues, blocs, bloques, ecrits, pire, reste[8]; } b __attribute__((aligned(64)));
+static void lire_bilan(void)
+{
+    memset(&b, 0, sizeof b);
+    if (bilan_envois)
+        lire_iop(bilan_envois, &b, 32);
+}
+
+static int envois_bons(int ms)       // audsrv does not know that one of them was given up
+{
+    lire_bilan();
+    secours_note("sound effects: %u sent in %d ms, %u late, %u seen", (unsigned)b.envois, ms, (unsigned)b.retards, (unsigned)b.vues);
+    printf("PORTAGE: %u sound effects sent our way in %d ms, %u bytes, %u late, %u seen\n", (unsigned)b.envois, ms, (unsigned)b.octets, (unsigned)b.retards, (unsigned)b.vues);
+    return b.envois == BRUIT_CHAMBRE && !b.retards;
+}
+
+static int file_avance(void)         // the music goes out, and at its pace: the clock of the game depends on it
+{
+    static s16 rien[4410];           // 50 ms of silence, added to those it begins with
+    audsrv_play_audio((const char *)rien, sizeof rien);
+    const int depart = audsrv_queued();
+    const u32 t = cycles();
+    int reste;
+    u32 ms;
+    do {
+        reste = audsrv_queued();
+        ms = (cycles() - t) / 294912;
+    } while (reste > depart / 4 && ms < 1000);
+    const u32 parti = (depart - reste) * 10 / 1764;
+    secours_note("music queue: %u ms of sound gone in %u", (unsigned)parti, (unsigned)ms);
+    printf("PORTAGE: music queue, %u ms of sound gone in %u\n", (unsigned)parti, (unsigned)ms);
+    return ms < 1000 && ms * 3 > parti;
+}
+
+static int charger_bruits(const char *genre, int premier, int n, void *(*chercher)(const char *, u32 *));
+
+static int modules(int m)
+{
+    const int facon = MANIERES[ancienne()][m];
+    int r = 0, id;
+    etape = "loader";
     SifInitIopHeap();
     SifLoadFileInit();
-    sbv_patch_enable_lmb();
-    sbv_patch_disable_prefix_check();
-    int a = SifLoadModule("rom0:LIBSD", 0, NULL);
-    int b = SifExecModuleBuffer(audsrv_irx, size_audsrv_irx, 0, NULL, &r);
-    int c = audsrv_init();
-    if (a < 0 || b < 0 || c != 0) {
-        printf("ERROR: sound, LIBSD %d audsrv %d init %d\n", a, b, c);
+    const int lmb = sbv_patch_enable_lmb();
+    etape = "sound chip";
+    if (son_essai_bloque % 10 > m && son_essai_bloque < 30) {
+        printf("PORTAGE: test, the sound does not answer\n");
+        SifLoadModule(son_essai_bloque < 10 ? "host:panne_fil.irx" : son_essai_bloque < 20 ? "host:panne_boucle.irx" : "host:panne_coupe.irx", 0, NULL);
+    }
+    if (facon & CALMER)
+        calmer();
+    etape = "sound library";
+    id = facon & LIB_KIT ? -1 : SifLoadStartModule("rom0:LIBSD", 0, NULL, &r);
+    const int console = !ABSENT(id, r);
+    if (!console)
+        id = MODULE(libsd, &r);
+    secours_note("sound library of the %s: %d, %x", console ? "console" : "kit", id, r);
+    if (son_essai_bloque % 10 > m && son_essai_bloque >= 30)
+        SifLoadModule("host:panne_envoi.irx", 0, NULL);
+    r = 0;
+    if (facon & NOS_ENVOIS) {
+        id = envois(&r, facon & NOTRE_MUSIQUE);
+        secours_note("sound effects%s sent our way: %d, %x", facon & NOTRE_MUSIQUE ? " and music" : "", id, r);
+        if (ABSENT(id, r))
+            return 0;                // the library would send them, and we would not know it
+        r = 0;
+    }
+    etape = "sound server";
+    id = MODULE(audsrv, &r);
+    secours_note("sound server: %d, %x, %d", id, r, lmb);
+    if (ABSENT(id, r))
+        return 0;
+    etape = "first call to it";
+    if ((r = audsrv_init())) {
+        secours_note("sound server: error %d", r);
         return 0;
     }
+    etape = "sound settings";
     struct audsrv_fmt_t f = {44100, 16, 2};
     audsrv_adpcm_init();
     audsrv_set_format(&f);
     audsrv_set_volume(force_musique);
-    printf("PORTAGE: sound ready, %d bytes of queue\n", audsrv_available());
+    etape = "sound effects";
+    const u32 t = cycles();
+    if (!charger_bruits("bruit%02d.vag", 0, BRUIT_CHAMBRE, fichier_present)) {
+        secours_note("sound effects: refused");
+        return 0;
+    }
+    const int ms = (cycles() - t) / 294912;
+    if (!(facon & NOS_ENVOIS))
+        secours_note("sound effects: sent in %d ms", ms);
+    else if (!envois_bons(ms))
+        return 0;
+    etape = "music queue";
+    const int avance = file_avance();
+    if (facon & NOTRE_MUSIQUE) {
+        lire_bilan();
+        secours_note("music our way: %u blocks, %u stuck, %u by hand, longest %u ms", (unsigned)b.blocs, (unsigned)b.bloques, (unsigned)b.ecrits, (unsigned)b.pire);
+        printf("PORTAGE: music our way, %u blocks, %u stuck, %u by hand, longest %u ms\n", (unsigned)b.blocs, (unsigned)b.bloques, (unsigned)b.ecrits, (unsigned)b.pire);
+    } else if (!avance)
+        secours_puce();              // what its channel was doing
+    if (!avance)
+        return 0;
+    printf("PORTAGE: sound ready, %d bytes of queue, way %d (%d)\n", audsrv_available(), m + 1, facon);
     return 1;
 }
 
-int son_init(void)
+static void fil_modules(void *a)
 {
-    if (!modules())
+    (void)a;
+    reponse = modules(maniere);
+    SleepThread();
+}
+
+static int battement(int cause)
+{
+    (void)cause;
+    iSignalSema(s_battement);
+    ExitHandler();
+    return 0;
+}
+
+static int lancer_modules(void)
+{
+    // audsrv_init was not made to be called twice: its thread is still there, with its queue of requests
+    extern struct { u32 autres[10]; int *file; } _sif_rpc_data;      // file: the first queue, which begins with the number of its thread
+    if (_sif_rpc_data.file) {
+        TerminateThread(*_sif_rpc_data.file);
+        DeleteThread(*_sif_rpc_data.file);
+        _sif_rpc_data.file = NULL;
+    }
+    static u8 pile[16384] __attribute__((aligned(16)));
+    ee_thread_t t = {0};
+    t.func = fil_modules;
+    t.stack = pile;
+    t.stack_size = sizeof pile;
+    t.gp_reg = &_gp;
+    t.initial_priority = 63;         // just above the main one
+    pas_faits = 0;
+    reponse = -1;
+    s_battement = semaphore(0, 1);
+    const int coup = AddIntcHandler(INTC_VBLANK_E, battement, 0), fil = CreateThread(&t);
+    StartThread(fil, NULL);
+    const char *la = NULL;
+    for (int i = 0, vus = 0; reponse < 0 && i < 60 * (son_essai_bloque ? 5 : PATIENCE_SON); i++) {     // the threads of audsrv are below this one: it has to sleep
+        WaitSema(s_battement);
+        if (la != etape || vus != pas_faits) {
+            la = etape;
+            vus = pas_faits;
+            i = 0;
+            secours_avance();
+        }
+    }
+    RemoveIntcHandler(INTC_VBLANK_E, coup);
+    if (reponse < 0) {
+        char ou[40];
+        snprintf(ou, sizeof ou, pas_faits ? "%s, %d done" : "%s", etape, pas_faits);
+        secours_constat(ou);
+        secours_puce();
+    }
+    TerminateThread(fil);
+    DeleteThread(fil);
+    DeleteSema(s_battement);
+    return reponse == 1;
+}
+
+static void souffler(void)           // three seconds after a new start of the I/O processor
+{
+    for (int i = 0; i < 30; i++)
+        for (u32 t = cycles(); cycles() - t < 29491200;)
+            ;
+}
+
+static void sans_son(void)
+{
+    muet = 1;
+    for (int i = 0; i < N_BRUITS; i++)
+        bruits[i].size = 0;          // audsrv may never answer again: nothing is asked of it any more
+    muet_file = 0;
+    muet_cycles = cycles();
+    printf("ERROR: no sound\n");
+}
+
+int son_avant(void) { return !muet && maniere > 0; }
+
+int son_init(int premiere)
+{
+    // The first way comes after the controllers and a first file. The next ones change everything that comes before the sound: it starts alone, three
+    // seconds after the reset, and the controllers then have the modules of the kit.
+    static char bilans[N_MANIERES][88];
+    int bon = premiere >= N_MANIERES;
+    if (bon)
+        sans_son();
+    for (maniere = bon ? 0 : premiere; !bon && maniere < N_MANIERES; maniere += !bon) {
+        if (maniere) {
+            secours_note("I/O processor reset, then the sound another way: please wait");
+            if (!ancienne())
+                manette_prudente();  // the modules of the old ones have just answered
+            iop_neuf();
+            souffler();
+            secours_note("sound modules, way %d", maniere + 1);
+        }
+        bon = lancer_modules();
+        if (!bon)
+            snprintf(bilans[maniere], sizeof bilans[0], "way %d, %s %d: %.46s", maniere + 1, etape, pas_faits, reponse < 0 ? secours_lieu : "refused");
+    }
+    if (!bon) {
+        secours_note("I/O processor reset, then the game without sound: please wait");
+        sans_son();
+        if (!ancienne())
+            manette_prudente();
+        iop_neuf();
+    }
+    if (maniere && !iop_suite())
         return 0;
+    if (!bon || (maniere && strstr(version, "beta"))) {
+        for (int i = 0; i < 2 && *trouve[0]; i++)
+            secours_note("first: %.69s", trouve[i]);
+        for (int i = premiere; i < (bon ? maniere : N_MANIERES); i++)
+            secours_note("%.76s", bilans[i]);
+        secours_pause(bon ? "The sound started another way. Please take a photo of this screen,\n   then press any button: the game goes on."
+                          : "The sound does not start on this console. Please take a photo of this screen,\n   then press any button: the game goes on without sound.");
+    }
     reserve = memalign(64, RESERVE * SECTEUR);
     s_image = semaphore(0, 1);
     s_place = semaphore(0, 4);
@@ -497,7 +809,12 @@ void musique_pause(int oui)
 void musique_boucle(int oui) { en_boucle = oui; }
 
 static int dix(int v) { return v < 0 ? 0 : v > 10 ? 10 : v; }
-void musique_volume(int v) { audsrv_set_volume(force_musique = MUSIQUE[dix(v)]); }
+void musique_volume(int v)
+{
+    force_musique = MUSIQUE[dix(v)];
+    if (!muet)
+        audsrv_set_volume(force_musique);
+}
 void bruits_volume(int v)
 {
     force_bruits = BRUITS[dix(v)];
@@ -578,12 +895,13 @@ int musique_verifier(const char *sortie, int secteurs)
 static int charger_bruits(const char *genre, int premier, int n, void *(*chercher)(const char *, u32 *))
 {
     int bons = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = muet ? n : 0; i < n; i++) {
         char nom[20];
         u32 taille;
         sprintf(nom, genre, i);
         void *d = chercher(nom, &taille);
         int r = d ? audsrv_load_adpcm(&bruits[premier + i], d, taille) : -1;
+        pas_faits++;
         if (r != 0) {
             printf("ERROR: sound effect %s (%d)\n", nom, r);
             bruits[premier + i].size = 0;
@@ -593,10 +911,8 @@ static int charger_bruits(const char *genre, int premier, int n, void *(*cherche
             bons++;
         }
     }
-    return bons == n;
+    return muet || bons == n;
 }
-
-int bruits_charger(void) { return charger_bruits("bruit%02d.vag", 0, BRUIT_CHAMBRE, fichier_charger); }
 
 void bruits_chambre(void)
 {
@@ -618,7 +934,7 @@ void bruits_logos(void)
 
 int bruit_dlc(int oui)      // the sound memory only takes back its end: this one always comes after all the others, and leaves before they do
 {
-    if (bruits[BRUIT_DLC].size) {
+    if (!muet && bruits[BRUIT_DLC].size) {
         bruits_taire();
         audsrv_free_adpcm(&bruits[BRUIT_DLC]);
         bruits[BRUIT_DLC].size = 0;
@@ -628,7 +944,7 @@ int bruit_dlc(int oui)      // the sound memory only takes back its end: this on
 
 void bruits_taire(void)
 {
-    for (int i = 0; i < 24; i++)
+    for (int i = muet ? 24 : 0; i < 24; i++)
         audsrv_adpcm_set_volume(i, 0);
     memset(entendus, 0, sizeof entendus);
 }
@@ -644,7 +960,7 @@ void bruit_couper(int canal)
 
 int bruit_jouer(int n)
 {
-    if ((u32)n >= N_BRUITS || !bruits[n].size)
+    if (muet || (u32)n >= N_BRUITS || !bruits[n].size)
         return -1;
     int v = 0, canal = -1;
     for (int i = 0; i < ENSEMBLE; i++) {    // instead of one that is over, otherwise of the oldest
@@ -698,19 +1014,24 @@ void son_arreter(void)
 
 int son_relancer(void)
 {
-    // audsrv_init was not made to be called twice: its thread is still there, with its queue of requests
-    extern struct { u32 autres[10]; int *file; } _sif_rpc_data;      // file: the first queue, which begins with the number of its thread
-    if (_sif_rpc_data.file) {
-        TerminateThread(*_sif_rpc_data.file);
-        DeleteThread(*_sif_rpc_data.file);
-        _sif_rpc_data.file = NULL;
+    const int avait = !muet;
+    if (son_essai_bloque == 50)
+        son_essai_bloque = 9;
+    if (son_avant())
+        souffler();
+    if (avait && !lancer_modules())
+        sans_son();              // the game goes on, in silence
+    if (muet) {
+        memset(entendus, 0, sizeof entendus);
+        if (!fil_son)
+            fil_son = fil_lancer(fil_melange, 20);
+        gel = 0;
+        return !avait;
     }
-    if (!modules())
-        return 0;
-    // the sound memory is empty: what is still in a pack goes back in, the rest is read again when it is needed
-    static const struct { const char *genre; int de, a; } GROUPES[] = {{"bruit%02d.vag", 0, BRUIT_CHAMBRE}, {"son%02d.vag", BRUIT_CHAMBRE, BRUIT_GENERIQUE},
+    // the sound memory was empty; the first ones are back: what is still in a pack goes back in, the rest is read again when it is needed
+    static const struct { const char *genre; int de, a; } GROUPES[] = {{"son%02d.vag", BRUIT_CHAMBRE, BRUIT_GENERIQUE},
         {"gen%d.vag", BRUIT_GENERIQUE, BRUIT_LOGOS}, {"sega%d.vag", BRUIT_LOGOS, BRUIT_DLC}, {"clic.vag", BRUIT_DLC, N_BRUITS}};
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
         char nom[20];
         sprintf(nom, GROUPES[i].genre, 0);
         if (bruits[GROUPES[i].de].size && fichier_present(nom, NULL))

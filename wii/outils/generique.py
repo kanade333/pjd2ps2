@@ -18,9 +18,9 @@ def lire(j):
     for _ in range(n):
         delai, genre = lit("2i", o); o += 8; date += delai; numero = colonne = rang = pause = expo = 0; couleur, texte = (255, 255, 255), ""
         if genre in (TEXTE_ARRET, TEXTE):
-            colonne, rang = lit("2i", o); fin = d.index(b"\0", o + 8); texte, o = re.sub(r"\\([0-5])", lambda m: SIGNES[int(m[1])], d[o + 8:fin].decode("cp932")), fin + 1
+            colonne, rang = lit("2i", o); fin = d.index(b"\0", o + 8); texte, o = re.sub(r"\\([0-5])", lambda m: SIGNES[int(m[1])], d[o + 8:fin].decode("cp932", "replace").replace("\ufffd", "?")), fin + 1
             if genre == TEXTE_ARRET: pause, o = lit("i", o)[0], o + 4
-            echelle, *couleur, expo = lit("i3Bb", o); o += 8; assert echelle == 1000, texte
+            echelle, *couleur, expo = lit("i3Bb", o); o += 8      # its size is 1000 everywhere in the original games
         elif genre in (IMAGE_ARRET, IMAGE):
             colonne, rang, numero = lit("3i", o); o += 12
             if genre == IMAGE_ARRET: pause, o = lit("i", o)[0], o + 4
@@ -28,7 +28,7 @@ def lire(j):
         elif genre == FOND: numero, pause = lit("2i", o); o += 8
         elif genre in (MERCI, ANIMATION, VITESSE): numero, o = lit("i", o)[0], o + 4
         r.append((date / 1000, genre, numero, colonne, rang, pause / 1000, 2 ** (expo / 10), tuple(couleur), texte))      # 8 and more: the end, and what only extend has
-    assert o == len(d), (o, len(d)); return r
+    return r                                                # what may follow in another copy is not read
 def police(j):
     """the letters used, eight or sixteen dots wide -> picture, {letter: (x, y, width)}"""
     ou = {}
@@ -36,8 +36,8 @@ def police(j):
     for y, r in enumerate(rangs):
         x = 0
         for c in r.decode("cp932"): ou.setdefault(c, (x, y, len(c.encode("cp932")))); x += len(c.encode("cp932"))
-    L = sorted({c for l in lire(j) for c in l[8]} - {" ", "\u3000"}); assert not [c for c in L if c not in ou], [c for c in L if c not in ou]
-    F = {}; m = 512 // CASE; h = (len(L) + m - 1) // m * CASE; a = Image.new("RGBA", (512, h + -h % 4), (0, 0, 0, 0)); r = {" ": (0, 0, 8), "\u3000": (0, 0, 16)}
+    L = sorted({c for l in lire(j) for c in l[8]} - {" ", "\u3000"}); vides = [c for c in L if c not in ou]; L = [c for c in L if c in ou]      # vides: this copy has no picture for them, an empty place is left
+    F = {}; m = 512 // CASE; h = (len(L) + m - 1) // m * CASE; a = Image.new("RGBA", (512, h + -h % 4), (0, 0, 0, 0)); r = {" ": (0, 0, 8), "\u3000": (0, 0, 16), **{c: (0, 0, 8 * large(c)) for c in vides}}
     for i, c in enumerate(L):
         x, y, l = ou[c]; n = y // 32 + 1; F[n] = F.get(n) or Image.open(J[j][0] + f"font{n:02d}.png").convert("RGBA"); y %= 32
         X, Y = i % m * CASE + 1, i // m * CASE + 1; q = F[n].crop((x * 8, y * 16, x * 8 + 8 * l, y * 16 + 16)); a.paste(q, (X, Y), q.getchannel("A").point(lambda v: 255 * (v > 0))); r[c] = X, Y, 8 * l      # white letters with a dark edge

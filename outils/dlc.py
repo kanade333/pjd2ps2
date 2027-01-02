@@ -549,11 +549,14 @@ def mp3(o):
 
 def comme_la_console(o):
     """The same MP3, whose first frame no longer says that it only describes the others. The game has the console play it with the rest: 26 ms of silence.
-    ffmpeg leaves it out, and the 25 ms of silence of some encoders with it: the music would come too early on the notes"""
-    p, _, _ = next(trames(o))
+    ffmpeg leaves it out, and the 25 ms of silence of some encoders with it: the music would come too early on the notes. It also leaves out a first frame
+    whose header does not end like those of the next ones, as some encoders write it (stereo mode, "original"): it gets theirs, there is no sound in it"""
+    p, *suite = (x for x, _, _ in itertools.islice(trames(o), 2))
     for q in (p + 13, p + 21, p + 36):
         if o[q:q + 4] in (b"Xing", b"Info", b"VBRI"):
-            return o[:q] + bytes(4) + o[q + 4:]
+            o = o[:q] + bytes(4) + o[q + 4:]
+            fin = o[suite[0] + 3] if suite else o[p + 3]
+            return o[:p + 3] + bytes([fin]) + o[p + 4:] if (fin >> 6 == 3) == (o[p + 3] >> 6 == 3) else o        # 3: one voice only, and then its frame is not made the same way
     return o
 
 

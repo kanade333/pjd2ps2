@@ -35,8 +35,9 @@ HAUT_R, HAUT_V, BAS_V, BAS_B = (bytes(g(x) for x in range(256)) for g in (lambda
 # --- letters: five alphabets -----------------------------------------------------
 def police():
     """The letters of the game itself -> image, [(height, [(x, y, width, step) of the characters 32 to 127])]: the ones of the menus (12 dots), then the
-    square ones of lettrage.py: titles of the pages, screen before a song, its small line; at last the ones of 16 dots, for the records of a song. In the first, ` is the small dot, ~ the star of the levels, 127 the wide dash of what is still closed, { and } the wide % and : of the records."""
-    import lettrage; ou = {}
+    square ones of lettrage.py: titles of the pages, screen before a song, its small line; at last the ones of 16 dots, for the records of a song. In the first, ` is the small dot, ~ the star of the levels, 127 the wide dash of what is still closed, { and } the wide % and : of the records.
+    Each letter goes where the program looks for it (lettres.json); they are only put one after the other when that table is made."""
+    import lettrage; ou = {}; T = lettrage.LETTRES and lettrage.LETTRES["place"]
     for y, r in enumerate(open(E + "font.txt", "rb").read().split(b"\r\n")):
         x = 0
         for c in r.decode("cp932"): ou.setdefault(c, (x, y)); x += len(c.encode("cp932"))
@@ -52,6 +53,7 @@ def police():
             if c in d: g = d[c].convert("RGBA"); l = pas = g.width
             else:                        # a square letter that no picture of the game has: the one of the menus, on the same line
                 q = petite(c, 16 if k == 4 else 12); pas = q.width; l = pas + 2; g = Image.new("RGBA", (l, h), (255, 255, 255, 0)); g.paste(q, (1, pied - bas(petite("E")) if d else 1))
+            if T: q = T[k][1][ord(c) - 32]; a.paste(lettrage.tenir(g, q[2]), tuple(q[:2])); m.append(tuple(q)); y0 = q[1]; continue
             if x + l > 512: x, y0 = 0, y0 + h + 1
             a.paste(g, (x, y0)); m.append((x, y0, l, pas)); x += l + 1
         larg.append((h, m)); y0 += h + 1
@@ -225,9 +227,11 @@ def titre():
     a.paste(c, (208, 0)); return a
 def logos():
     """the three companies of the start of extend, without the white around them -> picture, [(row in it, width, height, its corner on the screen)]"""
-    r, a, y = [], Image.new("RGBA", (256, 256), (255, 255, 255, 255)), 0
+    import lettrage; r, a, y, B = [], Image.new("RGBA", (256, 256), (255, 255, 255, 255)), 0, lettrage.LETTRES and lettrage.LETTRES["logos"]      # B: where the program looks for them
     for n in "SEGA", "Crypton", "dingo":
-        q = Image.new("RGBA", (512, 512), (255, 255, 255, 255)); q.alpha_composite(Image.open(E + f"logo_{n}.png").convert("RGBA")); q = q.crop((16, 121, 496, 393)); x0, y0, x1, y1 = ImageChops.difference(q.convert("RGB"), Image.new("RGB", q.size, (255, 255, 255))).getbbox()
+        q = Image.new("RGBA", (512, 512), (255, 255, 255, 255)); q.alpha_composite(Image.open(E + f"logo_{n}.png").convert("RGBA").crop((0, 0, 512, 512))); q = q.crop((16, 121, 496, 393))
+        if B: y, l, h, x0, y0 = B[len(r)]; a.paste(q.crop((x0, y0, x0 + l, y0 + h)), (0, y)); r.append((y, l, h, x0, y0)); continue
+        x0, y0, x1, y1 = ImageChops.difference(q.convert("RGB"), Image.new("RGB", q.size, (255, 255, 255))).getbbox()
         q = q.crop((x0 - 2, y0 - 2, x1 + 2, y1 + 2)); a.paste(q, (0, y)); r.append((y, *q.size, x0 - 2, y0 - 2)); y += q.height
     return a, r
 def resultat(D=E):
@@ -237,7 +241,9 @@ def resultat(D=E):
     p = a.load()
     for y in range(22):
         for x in range(22, 100): p[x, y] = p[100, y]
-    for y in range(22, 48):
+    for y in range(22, 48):                                # the bar is dark and flat: what is light before 239 is the beginning of a word, in other pictures than the original ones
+        for x in range(180, 239):
+            if p[x, y][3] and max(p[x, y][:3]) > 40: p[x, y] = p[479, y]
         for x in range(239, 480): p[x, y] = p[238, y]
     return a
 def fond():
@@ -327,11 +333,17 @@ def planche_biblio():
         q = v.setdefault(f, None) or Image.open(f).convert("RGB"); v[f] = q; r.paste(q.crop((i % 8 * 64, i // 8 * 32, i % 8 * 64 + 64, i // 8 * 32 + 32)), (k % 16 * 64, k // 16 * 32))
     return r
 
+def lettres(larg):
+    """lettres.json: where the program looks for each letter, and how large each one is in the original games. Only numbers"""
+    import lettrage; A = lettrage.alphabets(); [lettrage.police(k) for k in (1, 2, 3)]
+    json.dump({"place": larg, "mots": lettrage.RELEVE, "E": [lettrage.hauteur_E(A, k) for k in range(3)], "lettres": "".join(sorted({c for a in A for c in a})), "tailles": {m: list(lettrage.mot(m, 2).size) for m in ("Sound", "Clear Rank")}, "logos": logos()[1]}, open(os.path.join(os.path.dirname(VIGNETTES), "lettres.json"), "w", encoding="ascii"), separators=(",", ":"))
+
 if __name__ == "__main__":
     if sys.argv[1] == "logo": logo().save(sys.argv[2]); sys.exit()
-    import lettrage, rendu, titres
+    import lettrage, rendu, titres; lettrage.LETTRES = None
+    if sys.argv[1] == "lettres": lettres(police()[1]); sys.exit()      # only the table of the letters
     S = sys.argv[1]; A = sys.argv[2] if len(sys.argv) > 2 else None; G = os.path.join(os.path.dirname(S.rstrip("/")), "images"); os.makedirs(G, exist_ok=True); C = sorted({f[1:7] for f in os.listdir("wii/obj/costumes")})
-    larg = menus(S, C, {c: rendu.portrait(S, "wii/obj/costumes", c) for c in sans_vignette(C)}, A); L = illustrations()
+    larg = menus(S, C, {c: rendu.portrait(S, "wii/obj/costumes", c) for c in sans_vignette(C)}, A); lettres(larg); L = illustrations()
     with open("wii/jeu/habillage.h", "w", encoding="ascii") as h:
         h.write("// Made by wii/outils/habillage.py\n#pragma once\nenum { " + ", ".join("T_" + n for n in NOMS) + ", T_POINTS };\nstatic const struct { u16 x, y; u8 l; f32 pas; } lettres[5][96] = {\n" + ",\n".join("{" + ", ".join(f"{{{x},{y},{w},{p}}}" for x, y, w, p in q) + "}" for _, q in larg)
                 + "};\nstatic const u8 hauteurs[5] = {" + ", ".join(str(x) for x, _ in larg) + "};\nenum { P_ETOILE, P_POINT, P_START, P_RETURN, P_GAUCHE, P_DROITE, P_OFF, P_HELP, P_CHALLENGE, P_NETTE, P_SON, P_RANG };\nstatic const struct { u16 x; u8 y, l, h; } signes[4][T_POINTS + 1] = {" + ", ".join("{" + ", ".join("{%d,%d,%d,%d}" % q for q in r) + "}" for r in lettrage.signes(NOMS)[1]) + "};   // the buttons: white in the help bar, blue in the windows, metal on the screen before a song, then the pieces of that screen\n#define N_IMAGES " + str(len(L)) + "       // the loading screens, first\nstatic const struct { u8 y, l, h; s16 a, b; } logos_[3] = {" + ", ".join("{%d,%d,%d,%d,%d}" % q for q in logos()[1]) + "};   // of the start: its row, its size, its corner on the screen\nstatic const struct { u8 n; u16 x, y, l; } noms16[] = {" + ", ".join("{%d,%d,%d,%d}" % q for q in titres.feuille16()[1]) + "};   // the names of the songs in 16 dots: number, place, width\n" + table_biblio())

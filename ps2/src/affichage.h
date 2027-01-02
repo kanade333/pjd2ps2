@@ -49,6 +49,7 @@ void ch_fermer(Chaine *c);
 
 void aff_reset(void);             // resets the graphics circuits; to be done before starting the IOP modules
 void aff_init(void);
+void aff_liberer(void);           // when all is lost: a drawing that is stuck lets the text go through
 extern float aff_taille;          // share of the screen taken by the picture, in the middle: 1, or less if the TV cuts the edges
 Chaine *aff_debut(u8 r, u8 v, u8 b);  // starts a frame in the hidden buffer
 void aff_fin(void);                   // sends it, waits for the previous one, swaps the buffers
@@ -86,6 +87,6 @@ extern Mesures aff_mesures;
 static inline u32 cycles(void)
 {
     u32 c;
-    __asm__ volatile("mfc0 %0, $9" : "=r"(c));
+    __asm__ volatile("nop\nnop\nnop\nnop\nmfc0 %0, $9" : "=r"(c));      // no waiting loop of six instructions or fewer: the first processors may leave it at once
     return c;
 }

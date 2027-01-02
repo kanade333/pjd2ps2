@@ -58,7 +58,7 @@ be allowed. Check the rules of your own country first.
 
 ## Using it
 1. You need an image of **your own disc** (of both discs for the Wii), as `.iso` or `.cso`. We do not supply any, and we do not help finding or making one.
-2. Download `PrimaPort-3.0.zip` from the [releases page](../../releases/latest), unzip it and run `PrimaPort.exe`. Choose a port, drop the image into the
+2. Download `PrimaPort-3.0.1-beta8.zip` from the [releases page](../../releases/), unzip it and run `PrimaPort.exe`. Choose a port, drop the image into the
    window, choose where to save the result, tick the box, click "Create". It takes one to a few minutes depending on the computer, and
    needs about 4.5 GB of free space while it works (9 GB for the Wii). The result takes about 1.2 GB (2.8 GB for the Wii).
 3. On a Wii that already runs USB Loader GX: copy what is inside the folder to the root of its drive (`wbfs`: the game, `apps`: the covers).

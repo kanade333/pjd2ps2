@@ -29,18 +29,28 @@ static void relancer(void)
     const int carte = carte_seule();
     const char *quoi = carte ? "memory card" : disque_attendu();
     printf("PORTAGE: I/O processor started again, %s awaited for %d s\n", quoi, (carte ? sauvegarde_silence() : disque_silence()) / 60);
+    if (carte)
+        secours_constat(quoi);   // where it is; and if its interrupts are off, it could not hear the reset
     secours_note("no answer (%s): I/O processor reset", quoi);
     son_arreter();
     sauvegarde_arreter(carte);
     disque_arreter();
     iop_neuf();
     secours_vivant();
+    const int avant = son_avant();
+    if (avant && !son_relancer())
+        iop_neuf();
+    secours_vivant();
     fichiers_relancer();
     secours_vivant();
     manette_init();
     secours_vivant();
-    if (!son_relancer())
-        printf("ERROR: no sound any more\n");
+    if (!avant && !son_relancer()) {
+        secours_vivant();
+        iop_neuf();
+        fichiers_relancer();
+        manette_init();
+    }
     secours_vivant();
     sauvegarde_relancer();
     bindSCmd = -1;

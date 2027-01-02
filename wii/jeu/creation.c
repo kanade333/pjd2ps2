@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include "temps.h"
 #include "creation.h"
 #include "disque.h"
 #include "dlc.h"
@@ -130,31 +131,46 @@ void *creation_niveaux(void)
     return t;
 }
 
-// --- files: each one written elsewhere first, then moved -------------------------------------------------------------
-static char dossier[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32);
-static int chemins(const char *nom, char *a, char *b) { u64 id; if (!dossier[0] && (ES_GetTitleID(&id) < 0 || ES_GetDataDir(id, dossier) < 0)) { dossier[0] = 0; return -1; } snprintf(a, ISFS_MAXPATH, "%s/%s", dossier, nom); if (b) snprintf(b, ISFS_MAXPATH, "/tmp/%s", nom); return 0; }
-int garde_lire(const char *nom, void *d, u32 n)
-{
-    char p[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32); if (chemins(nom, p, NULL)) return -1; s32 f = ISFS_Open(p, ISFS_OPEN_READ); if (f < 0) return f; s32 l = ISFS_Read(f, d, n); ISFS_Close(f); return l;
-}
-int garde_ecrire(const char *nom, const void *d, u32 n)
-{
-    char v[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32), p[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32); if (chemins(nom, v, p)) return -1; ISFS_Delete(p); s32 r = ISFS_CreateFile(p, 0, 3, 3, 0), f; if (r >= 0) r = f = ISFS_Open(p, ISFS_OPEN_WRITE);
-    if (r >= 0) { r = ISFS_Write(f, d, n); ISFS_Close(f); if (r == (s32)n) r = ISFS_Rename(p, v); else if (r >= 0) r = -1001; } if (r < 0) ISFS_Delete(p); return r < 0 ? r : 0;
-}
-int garde_effacer(const char *nom) { char p[ISFS_MAXPATH] ATTRIBUTE_ALIGN(32); return chemins(nom, p, NULL) ? -1 : ISFS_Delete(p); }
+// --- files: how they are written, kept twice and found again, see garde.h ---------------------------------------------
 static const char *nom_de(int n) { static char t[16]; snprintf(t, sizeof t, "cr%02d.bin", n); return t; }   // one for each creation
 static u32 somme(const Creation *c) { u32 h = 2166136261u; const u8 *p = (const u8 *)&c->ordre; for (u32 i = 0; i < taille(c) - 8; i++) h = (h ^ p[i]) * 16777619u; return h; }
 enum { LUE = (sizeof(Creation) + 31) & ~31 };                      // reading the memory of the console drops whole lines of 32 bytes from the cache: the buffer has to fill them, or its neighbour is lost
-int creation_perdus;                                              // what the last creation that was read uses, and that this disc does not have
+int creation_perdus, creation_double; static u8 vue[N_FICHIERS + DU_DISQUE], double_[N_FICHIERS + DU_DISQUE]; static Suivi suivi[N_FICHIERS + DU_DISQUE];      // vue: nothing is there, or the file itself; double_: this is its copy, and nobody has been told; suivi: what has to be known to write it again, see garde.h
+static int debut_bon(const void *d, s32 l) { return l >= ENTETE && !memcmp(d, "CRE1", 4) && ((const Creation *)d)->combien <= MAX_E; }
+static int entiere(const void *d, s32 l) { const Creation *c = d; return debut_bon(d, l) && l == (s32)taille(c) && c->somme == somme(c); }
+static u32 ancienne_de(const void *d) { return ((const Creation *)d)->ordre; }      // the last one that was saved
+static int intruse(int n, const void *q)                          // q: the beginning of this file. If a version of before was cut in the middle of a move, a loader may have given its place to another creation: the file then shows that one, and it looks whole
+{
+    static u8 a[32] ATTRIBUTE_ALIGN(32); for (int i = 0; i < N_FICHIERS + 8; i++) if (i != n && garde_copie(G_ICI, nom_de(i), a, 32, NULL, 1) == 32 && !memcmp(a, q, 12)) return 1; return 0;
+}
+static s32 fichier_lire(int n, Creation *t, int debut)            // debut: its first part is enough for a list. Most of the places are free: a copy is only looked for once there
+{
+    static int lentes, relues; static u32 tour; if (!n) { lentes = 2; relues = 1; tour = tour ? tour + 1 : gettime() | 1; } const int neuve = !vue[n]; if (!debut) creation_double = double_[n];      // lentes, relues: how many copies are made, and read again, for one list: it takes time
+    const s32 l = garde_copie(G_ICI, nom_de(n), t, debut ? (ENTETE + 31) & ~31 : LUE, debut ? debut_bon : entiere, G_FOIS); suivi[n].va = garde_muette(l) ? G_SAUVE : l == G_ABIMEE ? G_ABIME : l == G_RIEN ? suivi[n].va & G_ABIME_DOUBLE : 0; if (garde_refusee(l) || (l == G_RIEN && vue[n])) return l;
+    if (l < 0) {
+        s32 k = garde_copie(G_DOUBLE, nom_de(n), t, LUE, entiere, G_FOIS);
+        if (l == G_ABIMEE && k == G_RIEN && !garde_copie(G_ICI, nom_de(n), t, 32, NULL, G_FOIS)) { garde_effacer(nom_de(n)); suivi[n].va = 0; vue[n] = 1; return G_RIEN; }      // an empty file: what is left of a first time that was cut
+        if (k < 0 && !garde_muette(k) && !garde_muette(l) && (l == G_ABIMEE || (k == G_ABIMEE && garde_copie(G_DOUBLE, nom_de(n), t, 32, NULL, G_FOIS) > 0))) { suivi[n].va |= k == G_ABIMEE ? G_ABIME_DOUBLE : 0; const s32 c = garde_de_cote(nom_de(n), t, LUE, entiere, ancienne_de); if (c >= 0) k = c; }
+        if (k < 0) { suivi[n].va |= garde_muette(k) ? G_SAUVE_DOUBLE : k == G_ABIMEE ? G_ABIME_DOUBLE : 0; vue[n] = l == G_RIEN && !garde_muette(k); return garde_muette(k) ? k : l; }
+        vue[n] = !garde_muette(l) && garde_ecrire(nom_de(n), t, k, &suivi[n]) >= 0; double_[n] = debut; if (!debut) creation_double = 1; return k;
+    }
+    vue[n] = 1; if (!debut) double_[n] = 0; const int relire = debut && !((n + tour) & 7); if (debut && !neuve && (!relire || relues <= 0)) return l;      // relire: one in eight each time, a cut may have left a copy that only begins well
+    static u8 tete[32] ATTRIBUTE_ALIGN(32); const s32 h = garde_copie(G_DOUBLE, nom_de(n), tete, 32, NULL, 1); const int meme = h >= 12 && !memcmp(tete, t, 12); if (debut && h < 0 && h != G_RIEN) return l;
+    if (h >= 12 && !meme && intruse(n, t)) { const s32 k = garde_copie(G_DOUBLE, nom_de(n), t, LUE, entiere, G_FOIS); if (k >= 0) { suivi[n].va = G_ABIME; garde_ecrire(nom_de(n), t, k, &suivi[n]); double_[n] = debut; creation_double = !debut; return k; } }
+    if (debut && meme && (!relire || relues-- <= 0 || garde_copie(G_DOUBLE, nom_de(n), t, LUE, entiere, 1) >= 0)) return l;
+    if (debut && !meme && lentes-- <= 0) { vue[n] = 0; return l; }      // no copy, because a version of before made it, or an old one, because of a cut. Its turn comes with the next list
+    const s32 f = debut ? garde_copie(G_ICI, nom_de(n), t, LUE, entiere, 1) : l; if (f < 0) return garde_copie(G_ICI, nom_de(n), t, (ENTETE + 31) & ~31, debut_bon, G_FOIS);      // it only begins well itself: its copy stays as it is
+    garde_vue(&suivi[n], t, f); garde_doubler(nom_de(n), G_ICI, G_DOUBLE, &suivi[n]);
+    return l;
+}
 int creation_lire(int n, Creation *c, int entete)                 // entete: only its first part, for the list
 {
-    static Creation *t; if (!t && !(t = memalign(32, LUE))) return -2; s32 l; u32 k = 0, notees = 0; Marque m = {0};
+    if (!entete) creation_double = 0; static Creation *t; if (!t && !(t = memalign(32, LUE))) return -2; s32 l; u32 k = 0, notees = 0; Marque m = {0};
     if (n >= N_FICHIERS) {                                         // the console only keeps its record
         const int k_ = n - N_FICHIERS - DLC_PREMIER; if (k_ >= n_dlc) return -3; if (k_ >= 0) { notees = dlc_notees(k_); m = dlc_marque(k_); }
-        else { l = garde_lire(nom_de(n), t, (ENTETE + 31) & ~31); if (l >= ENTETE && !memcmp(t->magie, "CRE1", 4)) { notees = t->notees; m = t->record; } }
+        else if (fichier_lire(n, t, 1) >= 0) { notees = t->notees; m = t->record; }
         char nom[16]; u64 ou; snprintf(nom, sizeof nom, "u_c%02d.bin", n - N_FICHIERS); if (disque_ouvrir() < 0 || disque_trouver(nom, &ou, &k)) return -3; u8 *d = charger(nom, &k); if (!d) return -3; l = k > sizeof *t ? 0 : k; memcpy(t, d, l); free(d);
-    } else if ((l = garde_lire(nom_de(n), t, entete ? (ENTETE + 31) & ~31 : LUE)) < 0) return l;
+    } else if ((l = fichier_lire(n, t, entete)) < 0) return l;
     if (l < ENTETE || memcmp(t->magie, "CRE1", 4) || t->combien > MAX_E || (!entete && (l != (s32)taille(t) || t->somme != somme(t)))) return -1000;
     t->titre[31] = t->auteur[23] = t->module[0][7] = t->module[1][7] = 0; k = LIEN(t) ? airs_dlc + dlc_de(LIEN(t)) : t->musique < airs_dlc || t->musique >= DU_JEU ? t->musique : 0xFF; if (LIEN(t) && dlc_de(LIEN(t)) < 0) k = 0xFF; t->musique = k;   // the music of a level goes with it, whatever its place on this disc
     if (!t->module[0][0] && t->libre & DU_NIVEAU) module_joueur(t->module[0]);
@@ -162,8 +178,24 @@ int creation_lire(int n, Creation *c, int entete)                 // entete: onl
     for (int g = 0; g < N_RES; g++) { if (t->n[g] > maxis[g]) t->n[g] = maxis[g]; for (int i = 0; i < t->n[g]; i++) if (t->liste[g][i] >= catalogue->n[g]) { t->liste[g][i] = 0; creation_perdus++; } }
     if (n >= N_FICHIERS) { t->notees = notees; t->record = m; } memcpy(c, t, entete ? ENTETE : taille(t)); if (c == cr && !entete) { creation_photos_vider(); creation_regler(); clip_change(); } return 0;
 }
-int creation_ecrire(int n) { creation_lier(); cr->ordre++; cr->somme = somme(cr); int r = garde_ecrire(nom_de(n), cr, taille(cr)); SYS_Report("CREATION %d written: %d, %u bytes\n", n, r, (unsigned)taille(cr)); return r; }
-int creation_effacer(int n) { return garde_effacer(nom_de(n)); }
+static void meilleure(Marque *m, const Marque *v) { if (v->score > m->score) m->score = v->score; if (v->combo > m->combo) m->combo = v->combo; if (v->rang > m->rang) m->rang = v->rang; if (v->pour_cent > m->pour_cent) m->pour_cent = v->pour_cent; }
+int creation_ecrire(int n)
+{
+    sauvegarde_attendre();                                // when there is no room left, it may take the one of a copy: not of this creation, while it is being written
+    if (n >= N_FICHIERS && suivi[n].va & (G_SAUVE | G_SAUVE_DOUBLE)) {      // one of the disc: only its record is here, and it did not answer when it was opened
+        static u8 d[(ENTETE + 31) & ~31] ATTRIBUTE_ALIGN(32); u32 v; Marque m; if (garde_copie(G_ICI, nom_de(n), d, sizeof d, debut_bon, G_FOIS) >= 0) { memcpy(&v, d + offsetof(Creation, notees), sizeof v); memcpy(&m, d + offsetof(Creation, record), sizeof m); if (v == cr->notees) meilleure(&cr->record, &m); }
+    }
+    if (cr->musique || !LIEN(cr) || dlc_de(LIEN(cr)) >= 0) creation_lier(); cr->ordre++; cr->somme = somme(cr); int r = garde_ecrire(nom_de(n), cr, taille(cr), &suivi[n]);      // if its level is not on this disc, the link stays for the disc that has it
+    if ((vue[n] = r >= 0)) r = double_[n] = 0; SYS_Report("CREATION %d written: %d, %u bytes\n", n, r, (unsigned)taille(cr)); return r;
+}
+int creation_effacer(int n) { double_[n] = vue[n] = 0; suivi[n] = (Suivi){0}; return garde_effacer(nom_de(n)); }
+int creation_prise(int n) { return !garde_libre(nom_de(n)); }     // 1 = something is there, or it does not answer: it is not a free place
+int garde_ceder(const char *pour)                                 // the save calls it too, from its own thread: nothing is shared here
+{
+    static const char *const autres[] = {"playclip.bin", "playlist.bin", "dlc.sav"}; char nom[16];
+    for (int i = 0; i < N_FICHIERS + DU_DISQUE + 3; i++) { if (i < N_FICHIERS + DU_DISQUE) snprintf(nom, sizeof nom, "cr%02d.bin", i); else strcpy(nom, autres[i - N_FICHIERS - DU_DISQUE]); if (strcmp(nom, pour) && garde_rendre(nom, G_DOUBLE)) return 1; }
+    return garde_rendre("save.bin", G_HIER);                       // never the copy of the save: with it, the save needs no more room
+}
 
 // --- what the show needs, kept from one moment to the next ------------------------------------------------------------
 static struct { u8 pris, genre, id; u8 *f; Scene *s; Image im; } res[72]; static Perso *perso[2]; static char mis[2][8]; static u8 *fin_danse, *joues;

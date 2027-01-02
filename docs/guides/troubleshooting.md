@@ -39,9 +39,14 @@ does not contain the paths of your files. Please attach no image, no level and n
 |---|---|
 | Black screen at the start | In the settings of this game in your loader, choose the custom IOS 249 |
 | The game does not show up in the loader | The `wbfs` folder goes to the root of the drive that the loader uses |
+| The large letters of the menus are mixed up | The pictures in your copy of 2nd or Extend are not the original ones, and the game was made with version 3.0 or older. Make it again with a newer version |
 | No cover | USB Loader GX: copy `apps` to the root too, or to the SD card if your covers are there. WiiFlow: put the pictures of `wiiflow` in its own cover folders |
 | DualShock 3: "not with this IOS" | Choose IOS 249 in the settings of this game in your loader |
 | DualShock 3: "on: plug in its USB cable" although it is plugged in | Use the other USB port. Try another cable too: some of them only charge |
+| "The save file could not be read. Its copy has been loaded." | Nothing else to do: the game keeps your save twice. If it comes back often, the SD card or the USB drive may be worn out |
+| "The save file cannot be read now" | Turn the console off, check the SD card or the USB drive, and start again. Do not start a new game before that |
+| The save was gone after Data Management was opened in the Wii Menu | The game was made with version 3.0, or with a beta before 3.0.1 beta 8: their saves lacked a file that the Wii Menu expects, and it deletes such a save. It cannot be brought back. Make the game again with a newer version |
+| "Another save is still there" | It was put aside, by version 3.0 for example. Choose the one that you want to keep. If you chose the wrong one, **LOAD GAME** asks again at the next start |
 | "Saving does not work here" | The game could not write its save. If your loader redirects the saves (EmuNAND), try without it for this game |
 
 ## Added levels

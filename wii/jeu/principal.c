@@ -1,7 +1,9 @@
 // PrimaPort (c) 2026 the PrimaPort authors; license GPL-3.0-or-later, with the additional permission in licenses/PrimaPort.txt
 // Start of the game, and the runs made without a player.
+#include <stdlib.h>
 #include <stdio.h>
 #include <malloc.h>
+#include "garde.h"
 #include "temps.h"
 #include <asndlib.h>
 #include "jeu.h"
@@ -120,6 +122,7 @@ int main(void)
 #if ROBOT
     tour(); SYS_ResetSystem(SYS_POWEROFF, 0, 0);
 #endif
+    { u32 k = 0; u8 *e = charger("enseigne.bin", &k); sauvegarde_attendre(); garde_enseigne(e && k >= ENSEIGNE ? e : NULL); free(e); }      // what the Wii Menu shows of the save
     if (!maison_reprise[1]) { logos_fin(); page_sauvegarde(); }
     while (page_titre() >= 0) page_accueil();
     quitter_console(SYS_RETURNTOMENU);

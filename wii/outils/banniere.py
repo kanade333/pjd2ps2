@@ -165,6 +165,15 @@ def pcm(adx, de, n):
         j, k = divmod(p0 + i * 441, 320); f = F[k]
         for c in 0, 1: r[c].append(sum(map(lambda x, y: x * y, f, V[c][j - T // 2 + 1:j + T // 2 + 1])))
     return r
+def rgb5a3(im):
+    p = im.convert("RGB").load(); L, H = im.size; return b"".join(struct.pack(">H", 0x8000 | p[x, y][0] >> 3 << 10 | p[x, y][1] >> 3 << 5 | p[x, y][2] >> 3) for Y in range(0, H, 4) for X in range(0, L, 4) for y in range(Y, Y + 4) for x in range(X, X + 4))
+def enseigne(ill, logo):
+    """banner.bin, what the Wii Menu shows of the save: its name, a picture of 192 x 64 (the logo on white, that melts into her) and an icon of 48 x 48. The game writes it next to its save"""
+    fond = Image.new("RGB", (450, 150), (255, 255, 255)); fond.paste(ill, (112, -4)); b = fond.resize((192, 64), Image.LANCZOS).convert("RGBA")
+    u = [min(1, max(0, (x - 70) / 52)) for x in range(192)]; m = Image.new("L", (192, 1)); m.putdata([round(255 * (1 - t * t * (3 - 2 * t))) for t in u]); b.paste((255, 255, 255, 255), (0, 0), m.resize((192, 64)))
+    g = logo.crop(logo.getbbox()); h = round(g.height * 100 / g.width); b.alpha_composite(g.resize((100, h), Image.LANCZOS), (5, (64 - h) // 2))
+    i = ill.crop((104, 0, 376, 272)).resize((48, 48), Image.LANCZOS); t = lambda s: s.encode("utf-16-be").ljust(64, b"\0")
+    d = b"WIBN" + struct.pack(">IH22x", 0, 3) + t("Project DIVA 2nd & Extend") + t("PrimaPort") + rgb5a3(b) + rgb5a3(i); assert len(d) == 0x72A0; return d
 def ecrire(V, adx, debut, S):
     """V: the N pictures as textures; adx: the blocks of the song"""
     VOIX = 0x10
@@ -178,6 +187,7 @@ def ecrire(V, adx, debut, S):
     ill = Image.open(habillage.E + "load_30.png").convert("RGB").crop((16, 120, 496, 392)); a = ill.crop((62, 0, 425, 272)).resize((128, 96), Image.LANCZOS); b = Image.new("RGBA", (128, 96), (255, 255, 255, 255)); g = logo.resize((120, 56), Image.LANCZOS); b.alpha_composite(g, (4, 20))
     ico = u8({"arc": {"anim": {"icon.brlan": brlan(480, [("Logo", 0, [(b"RLVC", [(0, VOIX, [(0, 0), (200, 0), (230, 255), (440, 255), (470, 0)])])])])}, "blyt": {"icon.brlyt": brlyt(128, 96, ["miku.tpl", "logo.tpl"], [("Miku", 0), ("Logo", 1)], [image("Miku", 0, 0, 0, 128, 96), image("Logo", 1, 0, 0, 128, 96, 0)], ["Miku", "Logo"])}, "timg": {"miku.tpl": tpl(a.convert("RGBA"), 6), "logo.tpl": tpl(b, 6)}}})
     n = int(TOUR / 60 * 32000); R = 960                                       # the loop falls on the bar: the end melts for 30 ms into what comes before the start
+    open(os.path.join(os.path.dirname(S), "enseigne.bin"), "wb").write(enseigne(ill, logo))
     son = bns([[max(-32768, min(32767, int(.8 * (v[i + R] if i < n - R else (v[i + R] * (n - i) + v[i + R - n] * (i + R - n)) / R)))) for i in range(n)] for v in pcm(adx, debut - R / 32000, n + R)], 32000); ban = lz77(ban)
     t = "Project DIVA extend (2nd)".encode("utf-16-be").ljust(84, b"\0"); e = bytearray(bytes(64) + b"IMET" + struct.pack(">IIIIII", 0x600, 3, len(ico), len(ban), len(son), 0) + t * 10 + bytes(588 + 16)); assert len(e) == 0x600, hex(len(e)); e[0x5F0:] = hashlib.md5(e).digest()
     f = bytes(e) + u8({"meta": {"banner.bin": imd5(ban), "icon.bin": imd5(ico), "sound.bin": imd5(son)}}); open(S, "wb").write(f); print(len(f), "octets : image", len(ban), "icone", len(ico), "son", len(son), n / 32000, "s")

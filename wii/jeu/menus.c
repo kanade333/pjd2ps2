@@ -218,13 +218,14 @@ static void titre_image(void)
 enum { SANS_TITRE = -1, MESSAGE = -2 };
 static f32 titre_large(int i) { int k = DLC_RANG(i); return k < 0 ? chansons[i].x1 - chansons[i].x0 - 1 : dlc[k].titre.l ? dlc[k].titre.l - 1 : 48; }   // of a song or of a level
 static void titre_ligne_(int i, f32 x, f32 y, f32 large, int cale, u32 c) { int k = DLC_RANG(i); if (k >= 0 && !dlc[k].titre.l) ecrire(0, x, y, 12, cale, c, "No Title"); else titre_chanson(i, x, y, large, cale, c); }
+static int dit_non;                                      // the last question was answered No, and not left in another way
 static int question_de(const char *const *l, int n, int titre, const char *claire)   // over the page, darker or not (see menu_question); 1 = yes. titre: the song whose title, a picture, is the first line, or SANS_TITRE; MESSAGE: nothing to answer, both buttons close it
 {
     static const Aide a2[] = {{A_OK, "OK"}, {A_RETOUR, "Back"}}; int qui = page_hote, r = -1, lu = titre == MESSAGE; f32 w = titre < 0 ? 0 : titre_large(titre), y; for (int i = titre >= 0; i < n; i++) if (6 * strlen(l[i]) > w) w = 6 * strlen(l[i]);
     Fenetre f = {gettime(), 0, claire != NULL, 0, 1 + (lu && n == 3)}; voyage.clair = claire != NULL; if (lu) DIRE("page message %s\n", l[0]); else DIRE("page question\n");
     for (;;) {
-        menu_image(); if (titre_ouvert() && !lu && manette_code(0)) return 0;
-        if (fenetre_prete(&f) && manette.menu & (A_OK | A_RETOUR | A_QUITTER)) { r = lu || manette.menu & A_OK; son_bruit(r ? B_OK : B_RETOUR); fenetre_fermer(&f); }
+        menu_image(); if (titre_ouvert() && !lu && manette_code(0)) { dit_non = 0; return 0; }
+        if (fenetre_prete(&f) && manette.menu & (A_OK | A_RETOUR | A_QUITTER)) { r = lu || manette.menu & A_OK; dit_non = !r && manette.menu & A_RETOUR; son_bruit(r ? B_OK : B_RETOUR); fenetre_fermer(&f); }
         if (titre_ouvert()) titre_image(); else if (!claire) page_derriere(qui); else { page_avec(NULL, 0); if (claire[0]) sous_titre(claire); aide(a2, 2 - lu); } if (attente_la()) f.d = gettime();
         f32 a = fenetre_cadre(&f, w, n + !lu, &y); if (lu) y = 136 - 10 * (n - 1) - (n == 3);
         if (a > 0) { u32 c = 0xFFFFFF00 | (int)(255 * a); for (int i = 0; i < n; i++) if (i || titre < 0) ecrire(0, 240, y + 20 * i, 12, 1, c, "%s", l[i]); else titre_ligne_(titre, 240, y, 400, 1, c); if (!lu) oui_non(n + 1, a, "Yes", "No"); }
@@ -261,26 +262,40 @@ static void titre_debut(int n, int monte)                 // n: white pictures b
 static void titre_noir(void) { musique_baisser(.5f); for (int n = IM(28), i = 1; i <= n; i++) { menu_image(); titre_image(); rectangle(0, 0, 480, 272, 255 * i / n); montrer(); } }
 int page_titre(void)                                     // after 15 seconds: a video, or a song that plays by itself, in turn. If nobody stops it, the logos come again
 {
-    static int tour; titre_debut(70, 0); u64 calme = titre_la; titre_ligne = -1; boutique_compter("title");
+    static int tour; int relue = 0; titre_debut(70, 0); u64 calme = titre_la; titre_ligne = -1; boutique_compter("title");
     for (;;) {
         menu_image(); f32 s = secondes(titre_la), q = fminf(s - .5f, secondes(calme)) - 15; if (q > 0) { manette.menu = manette.b = 0; musique_baisser(.5f); }
         if (q > (tour || s_.sans_film ? -14 : -7) && q <= 0) { if (tour || s_.sans_film) demonstration_prevoir(); else film_prevoir(!film_vu); }   // what comes next is read little by little, while the title is there
         if (q > .5f) { maison_titre = 0; rectangle(0, 0, 480, 272, 255); montrer(); int n = 90, monte = 0, r; if ((tour ^= 1) && !s_.sans_film) { r = film_jouer(!film_vu); n = 64; monte = 24; } else r = demonstration(); if (!r) { logos_debut(0); logos_fin(); } titre_debut(r ? n : 73, r ? monte : 0); calme = titre_la; continue; }
-        if (sauvegarde_abimee && s > .6f) { sauvegarde_abimee = 0; message("The save file is damaged.", "A new one is made.", NULL, NULL); calme = gettime(); continue; }
+        if (sauvegarde_abimee && s > .6f) {
+            static const char *const l[7][2] = {{"The save file is damaged.", "A new one is made."}, {"The save file could not be read.", "Its copy has been loaded."}, {"A part of the save was damaged.", "The rest has been loaded."}, {"Your save has been found again.", NULL},
+                {"The save file cannot be read now.", "Turn the console off, and on again."}, {"The save file is damaged.", "An older one has been loaded."}, {"The save file could not be read.", "An older one has been loaded."}};
+            const char *const *q = l[sauvegarde_abimee - 1]; sauvegarde_abimee = 0; message(q[0], q[1], NULL, NULL); calme = gettime(); continue;
+        }
         maison_titre = 1; if (manette.menu & A_QUITTER) { manette.maison = M_GAMECUBE + 1; calme = gettime(); }   // Z alone is enough here on the GameCube controller
         if (manette_code(1)) {                            // everything is open, and kept; the last A does not start the game
-            boutique_compter("before"); boutique_tout(); sauvegarde_ecrire(); boutique_compter("after"); son_bruit(B_PRIX); message("nice.", NULL, NULL, NULL); calme = gettime(); continue;
+            if (!sauvegarde_la && sauvegarde_muette) { sauvegarde_lire(); relue |= sauvegarde_la; if (!sauvegarde_la && sauvegarde_muette) continue; }      // not for an empty save while the real one does not answer
+            boutique_compter("before"); boutique_tout(); sauvegarde_la = 1; sauvegarde_ecrire(); boutique_compter("after"); son_bruit(B_PRIX); message("nice.", NULL, NULL, NULL); calme = gettime(); continue;
         }
         if (titre_ligne >= 0) {                           // it waits for ever; the console saves by itself, so a new game is asked twice
             u32 m = manette.menu; calme = gettime(); if (m & A_RETOUR) { titre_ligne = -1; DIRE("page title\n"); }
             else if (m & (A_OK | A_PAUSE)) {
-                son_bruit(B_TITRE); int neuve = !titre_ligne; if (!neuve && !sauvegarde_la) { message("There is no saved game yet.", NULL, NULL, NULL); titre_ligne = 0; continue; }
+                son_bruit(B_TITRE); int neuve = !titre_ligne; if (!sauvegarde_la && sauvegarde_muette) { sauvegarde_lire(); relue |= sauvegarde_la; if (sauvegarde_muette && (neuve || sauvegarde_autre)) sauvegarde_abimee = 0; if (sauvegarde_abimee) continue; }      // nothing answered at the start: it may by now
+                if (!neuve && !sauvegarde_la && !sauvegarde_autre) { message("There is no saved game yet.", NULL, NULL, NULL); titre_ligne = 0; continue; }
                 if (neuve && sauvegarde_la && !menu_question("Start a new game?", "The saved records, points and items will be lost.", NULL)) continue;
-                maison_titre = 0; titre_noir(); film_oublier(); demonstration_oublier(); titre_fermer(); menu_chargement(); if (neuve) { sauvegarde_neuve(); dlc_oublier(); choix = defil = 0; hote_charger(); } return 0;
+                if (neuve && sauvegarde_muette && !menu_question("Start a new game?", "The save that cannot be read now will be put aside.", NULL)) continue;
+                int autre = 0; if (!neuve && sauvegarde_autre) {          // it was put aside, and it is whole
+                    char q[2][64]; const u32 l = sauvegarde_autre_temps / 60, ici = sauvegarde_secondes() / 60; const char *const s = sauvegarde_autre > 1 ? "s" : "";
+                    if (!sauvegarde_la) snprintf(q[0], 64, "The save file cannot be read now."), snprintf(q[1], 64, "Use an older one (%u song%s played)?", (unsigned)sauvegarde_autre, s);
+                    else if (sauvegarde_autre > s_.parties) snprintf(q[0], 64, "Another save is still there (%u song%s played).", (unsigned)sauvegarde_autre, s), snprintf(q[1], 64, "Use it instead of this one (%u played)?", (unsigned)s_.parties);
+                    else snprintf(q[0], 64, "Another save is still there (%u h %02u played).", (unsigned)l / 60, (unsigned)l % 60), snprintf(q[1], 64, "Use it instead of this one (%u h %02u)?", (unsigned)ici / 60, (unsigned)ici % 60);      // its records were erased once
+                    if (!(autre = menu_question(q[0], q[1], NULL))) { if (!dit_non || !sauvegarde_la) continue; sauvegarde_refuser(); } else if (!sauvegarde_reprendre()) { message("It could not be done.", "Nothing has changed.", NULL, NULL); continue; }
+                }
+                maison_titre = 0; titre_noir(); film_oublier(); demonstration_oublier(); titre_fermer(); menu_chargement(); if (neuve) { const int la = sauvegarde_la; sauvegarde_neuve(); if (la) dlc_oublier(); choix = defil = 0; hote_charger(); } else if (autre || relue) { boutique_ouvrir(); dualshock_regler(s_.ds3.allumee == 1); choix = defil = s_.choix < n_chansons ? s_.choix : 0; hote_charger(); } return 0;
             }
             else if (manette.dir_b & 5) { titre_ligne ^= 1; son_bruit(B_CURSEUR); }
         }
-        else if (s > .5f && manette.menu & (A_OK | A_PAUSE)) { son_bruit(B_TITRE); titre_ligne = sauvegarde_la; DIRE("page title menu %d\n", titre_ligne); }   // not before the title is out of the white
+        else if (s > .5f && manette.menu & (A_OK | A_PAUSE)) { son_bruit(B_TITRE); titre_ligne = sauvegarde_la || sauvegarde_muette; DIRE("page title menu %d\n", titre_ligne); }   // not before the title is out of the white
         titre_image(); if (s < .5f) rectangle(0, 0, 480, 272, 0xFFFFFF00 | (int)(255 * (1 - s * 2))); if (q > 0) rectangle(0, 0, 480, 272, (int)(510 * q)); montrer();
     }
 }

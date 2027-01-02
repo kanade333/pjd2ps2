@@ -9,7 +9,8 @@ enum { C_RIEN, C_CHANSONS, C_TOUTES, C_JOUEE, C_EXTREME, C_CERTAINES, C_REPRISE 
 typedef struct { u8 rayon, genre; u16 cle, prix; u8 condition, niveau, chansons[4]; char nom[28]; } Article;   // rayon: 0 to 8 the characters, 9 rooms, 10 themes, 11 floor, 12 shelf, 13 wall, 14 help, 15 the help items of 2nd
 extern Article *articles; extern int n_articles;
 void boutique_cadeau(void);                               // the thing that comes with the data of 2nd, once
-int  boutique_preparer(void);                             // reads the table, once the save is read; the first time, the old records give points. 0 = fine
+int  boutique_preparer(void);                             // reads the table, once the save is read, and boutique_ouvrir(). 0 = fine
+void boutique_ouvrir(void);                               // after another save was read: the first time, the old records give points
 Article *boutique_article(int genre, int cle);            // NULL: not sold, theirs from the start
 const char *boutique_module(const char *costume);         // its name
 extern const char *const originaux[];                       // the one of the outfit that everybody has from the start

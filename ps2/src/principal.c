@@ -9,8 +9,10 @@
 #include "options.h"
 #include "panne.h"
 #include "partie.h"
+#include "sauvegarde.h"
 #include "secours.h"
 #include "son.h"
+#include <fcntl.h>
 #include <iopcontrol.h>
 #include <kernel.h>
 #include <sifrpc.h>
@@ -44,6 +46,13 @@ void iop_neuf(void)
     SifInitRpc(0);
 }
 
+int iop_suite(void)
+{
+    fichiers_relancer();
+    manette_init();
+    return fichiers_revenus();
+}
+
 // Tests: PCSX2 starts with zeroed memory, a console with the leftovers of the previous program
 static void salir(void)
 {
@@ -65,6 +74,22 @@ static void salir(void)
     printf("PORTAGE: leftovers, for example %08x %08x %08x\n", *(vu32 *)debut, *(vu32 *)(fin - 4), *(vu32 *)0x70000010);
 }
 
+// Test versions: which sound library this console has in its ROM. The one of 1.60 to 2.30: 2070 d9e84b0c
+static void bibliotheque(void)
+{
+    static u8 d[32768] __attribute__((aligned(64)));
+    const int f = open("rom0:LIBSD", O_RDONLY);
+    int n = 0, k = 0;
+    if (f >= 0) {
+        n = read(f, d, sizeof d);
+        close(f);
+    }
+    while (k + 16 < n && memcmp(d + k, "PsIIlibsd", 9))
+        k++;
+    const int l = strlen(secours_console);       // in the title of every page
+    snprintf(secours_console + l, sizeof secours_console - l, ", sound %.4s %08x", k + 16 < n ? (char *)d + k + 12 : "?", n > 0 ? (unsigned)fichier_somme(d, n) : 0);
+}
+
 int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++)
@@ -75,24 +100,50 @@ int main(int argc, char **argv)
     secours_veiller();
     secours_note("I/O processor reset");
     iop_neuf();
-    const char *programme = argc && argv[0] ? argv[0] : "";
+    const char *programme = argc && argv[0] ? argv[0] : "", *rom = NULL;
     printf("PORTAGE: start (%s), version %s\n", programme, version);
     for (int i = 1; i < argc; i++)
         if (!strncmp(argv[i], "depuis=", 7))  // tests: as if the program came from there
             programme = argv[i] + 7;
+        else if (!strncmp(argv[i], "sonbloque=", 10))
+            son_essai_bloque = atoi(argv[i] + 10);
+        else if (!strncmp(argv[i], "cartebloque=", 12))
+            sauvegarde_essai_bloque = atoi(argv[i] + 12);
+        else if (!strncmp(argv[i], "rom=", 4))     // tests: as if the console were older
+            rom = argv[i] + 4;
     if (!fichiers_init(programme))
         secours_arret("Game files not found (started from %s).\n\n   USB stick, or SD card in an MX4SIO adapter (second memory card slot):\n"
                       "   copy everything from the ISO into a " NOM " folder (FAT32 or exFAT),\n   then start " NOM ".ELF from there.", programme);
+    int f = open("rom0:ROMVER", O_RDONLY);
+    if (f >= 0) {
+        read(f, secours_console, 14);
+        close(f);
+    }
+    if (rom)
+        snprintf(secours_console, sizeof secours_console, "%s", rom);
+    if (strstr(version, "beta"))
+        bibliotheque();
     secours_note("controller modules");
-    manette_init();
-    secours_note("sound modules");
-    if (!son_init())
-        secours_arret("The sound modules did not start.");
-    int bon = paquet_charger(PAQUET_COMMUN, "commun.pak");
-    aff_init();  // from here on the screen belongs to the game
-    if (!bon || !jeu_charger())
+    if (!manette_init()) {       // once more, with those of the kit
+        manette_prudente();
+        iop_neuf();
+        iop_suite();
+    }
+    const int tenus = strstr(version, "beta") ? manette_tenus() : 0;     // test versions: L1 no sound at all, R1 its second way at once
+    sauvegarde_sans = (tenus & PAD_R2) != 0;                             // R2 no memory card
+    const int premiere = tenus & PAD_L1 ? SON_AUCUN : tenus & PAD_R1 ? SON_AUTREMENT : 0;
+    sommes_charger();            // before the first pack: it is then read again if it is wrong, like the others
+    if (!paquet_charger(PAQUET_COMMUN, "commun.pak"))
         secours_arret("Game files damaged. Please copy them again.");
-    sommes_charger();
+    secours_note("sound modules%s", premiere == SON_AUCUN ? ": none (L1)" : premiere ? ": another way (R1)" : "");
+    if (!son_init(premiere))
+        secours_arret("Game files not found any more, after a new start of the I/O processor.\n\n   Please take a photo of this screen.");
+    secours_note("display");
+    aff_init();  // from here on the screen belongs to the game
+    secours_note("display ready, game data");
+    if (!jeu_charger())
+        secours_arret("Game files damaged. Please copy them again.");
+    secours_note("game data ready");
     disque_principal();
     if (essais(argc, argv))
         SleepThread();
@@ -118,6 +169,8 @@ int main(int argc, char **argv)
             jeu_reprendre();
         manette_lire(&m);
         jeu_avancer(&m);
+        if (n < 2)
+            secours_note("picture %u", (unsigned)n + 1);
         jeu_image();
         if (n % 300 == 299)
             printf("PORTAGE: frame %u, screen %d, t %d ms, compute %u us, drawing %u us, score %d, sound underruns %u\n", (unsigned)n, jeu_etat(),

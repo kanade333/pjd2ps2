@@ -8,6 +8,7 @@
 #include <gccore.h>
 #include <asndlib.h>
 #include <wiiuse/wpad.h>
+#include "garde.h"
 #include "temps.h"
 #include "ecran.h"
 #include "manettes.h"
@@ -158,7 +159,7 @@ static int recommencer(void)                               // comes back only if
         liste[n++] = (u32)p + e[i]; liste[n++] = a; liste[n++] = (e[36 + i] + 31) >> 5;
     }
     DIRE("starts again: %d pieces, %u bytes, at %08x\n", n / 3, (unsigned)fin, (unsigned)e[56]); memcpy(code, maison_talon, lc); DCFlushRange(code, sizeof code); ICInvalidateRange(code, sizeof code);
-    sauvegarde_ecrire(); sauvegarde_attendre(); VIDEO_SetBlack(true); VIDEO_Flush(); VIDEO_WaitVSync(); ASND_Pause(1); ASND_End(); GX_DrawDone(); const u32 pad = dualshock_fin(); if (mot) mot[2] = pad; disque_fermer(); for (int i = 0; i < 4; i++) WPAD_Disconnect(i);   // the Wii Remotes go off, and come back at once with any of their buttons
+    sauvegarde_ecrire(); sauvegarde_attendre(); garde_proteger(sauvegarde_la); VIDEO_SetBlack(true); VIDEO_Flush(); VIDEO_WaitVSync(); ASND_Pause(1); ASND_End(); GX_DrawDone(); const u32 pad = dualshock_fin(); if (mot) mot[2] = pad; disque_fermer(); for (int i = 0; i < 4; i++) WPAD_Disconnect(i);   // the Wii Remotes go off, and come back at once with any of their buttons
     SYS_ResetSystem(SYS_SHUTDOWN, 0, 0); IRQ_Disable(); ((void (*)(u32 *, u32))code)(liste, e[56]); return -7;
 }
 
@@ -202,10 +203,10 @@ void maison_ouvrir(void)
         fond_maison(o);
         if (q < .98f) {
             clarte(a * (1 - q)); const f32 e = colonne(n), l = e - (n > 2 ? 9 : 24), x = 240 - (n - 1) * e / 2; for (int i = 0; i < n; i++) bouton(x + i * e, y, l, 52, vif[i], bat, nom[quoi[i]]);
-            static const char *const texte[3] = {"Leaves the game. It is saved first.", "What this button does on this page.", "Goes back to the start of the game. It is saved first."}; ecrire(0, 240, y + 68, 11, 1, dit ? ROUGE : DOUX, "%s", dit ? dit : quoi[c < n ? c : 0] == F_TITRE && maison_titre ? "The title screen is already there." : texte[quoi[demande < 0 && c < n ? c : garde]]);
+            const int non = sauvegarde_erreur; const char *const texte[3] = {non ? "Leaves the game. It cannot be saved." : "Leaves the game. It is saved first.", "What this button does on this page.", non ? "Goes back to the start of the game. It cannot be saved." : "Goes back to the start of the game. It is saved first."}; ecrire(0, 240, y + 68, 11, 1, dit ? ROUGE : DOUX, "%s", dit ? dit : quoi[c < n ? c : 0] == F_TITRE && maison_titre ? "The title screen is already there." : texte[quoi[demande < 0 && c < n ? c : garde]]);
         }
         if (q > .02f) {
-            clarte(o * q); rectangle(0, 42.8f, 480, 180.4f, 0x06090A96); clarte(a * q); ecrire(1, 240, y - 48, 0, 1, CLAIR, question == F_WII ? "Go back to the Wii Menu?" : "Go back to the title screen?"); ecrire(0, 240, y - 26, 11, 1, DOUX, editeur_a_sauver() ? "What is not saved in the editor will be lost." : "The game is saved first.");
+            clarte(o * q); rectangle(0, 42.8f, 480, 180.4f, 0x06090A96); clarte(a * q); ecrire(1, 240, y - 48, 0, 1, CLAIR, question == F_WII ? "Go back to the Wii Menu?" : "Go back to the title screen?"); ecrire(0, 240, y - 26, 11, 1, DOUX, sauvegarde_erreur ? "It cannot be saved: what you did last will be lost." : editeur_a_sauver() ? "What is not saved in the editor will be lost." : "The game is saved first.");
             bouton(240 - 74, y + 22, 128, 44, oui, bat, "Yes"); bouton(240 + 74, y + 22, 128, 44, 1 - oui, bat, "No");
         }
         if (poireau.l) {
